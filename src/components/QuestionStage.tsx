@@ -18,14 +18,14 @@ interface QuestionStageProps {
 
 function Progress({ game, roundLabel }: { game: GameController; roundLabel: string }) {
   return (
-    <div className="mb-5 mt-3 flex flex-col items-center gap-2">
+    <div className="mb-4 mt-2 flex flex-col items-center gap-2">
       <GauntletTrack total={game.questions.length} answers={game.answers} current={game.roundIndex} />
-      <p className="text-sm text-ash">{roundLabel}</p>
+      <p className="art-text text-sm text-parchment/85">{roundLabel}</p>
     </div>
   );
 }
 
-/** The question phase: clock, progress, prompt, answer field and feedback. */
+/** A sealed pack, then what was inside: clock, progress, prompt, answer field and feedback. */
 export function QuestionStage({ game, question, roundLabel }: QuestionStageProps) {
   const [confirmPass, setConfirmPass] = useState(false);
 
@@ -53,7 +53,7 @@ export function QuestionStage({ game, question, roundLabel }: QuestionStageProps
 
       <QuestionTablet question={question} />
 
-      <div className="relative z-20 mt-6">
+      <div className="relative z-20 mt-4">
         <AnswerInput
           disabled={game.busy}
           busy={game.busy}
@@ -71,7 +71,7 @@ export function QuestionStage({ game, question, roundLabel }: QuestionStageProps
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1.5">
           <AttemptPips left={game.attemptsLeft} />
-          <p className="text-sm text-ash">
+          <p className="art-text text-sm text-parchment/85">
             Planeswalk total{' '}
             <span className="tabular ml-1 font-display text-lg font-semibold text-gold-pale">
               {game.totalScore.toLocaleString('en-US')}
@@ -81,7 +81,7 @@ export function QuestionStage({ game, question, roundLabel }: QuestionStageProps
         <div className="flex items-center gap-2">
           <button type="button" className="btn-ghost" onClick={onPass} disabled={game.busy} aria-live="polite">
             <SkipForward size={15} aria-hidden="true" />
-            {confirmPass ? 'Pass for 0 points?' : 'Pass round'}
+            {confirmPass ? 'Pass for 0 points?' : 'Pass on this pack'}
           </button>
         </div>
       </div>

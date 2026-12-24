@@ -35,20 +35,23 @@ The day opens on a landing screen: **Begin the Planeswalk**. Your running total 
 
 Seven commons (about 150 points each with a quick answer) stay around Ravnica and Theros; a perfect day is about 7,700. Wide screens show the whole path beside the game; phones get a one-line bar. The summary and share text say where you ended up.
 
-Everyone gets the same seven prompts on a UTC day, each from a different category, chosen from a pool of about 480 (`data/questionPool.ts`).
+Everyone gets the same seven prompts on a UTC day, each from a different category, chosen from the prompts in `data/questionPool.ts` that pass the answer check below. Each prompt comes in a sealed pack; the clock starts once the pack is open.
+
+Each plane has a painting behind it, taken from a real card and loaded from Scryfall. `data/planes.ts` holds the card and artist, and the game credits them wherever the art appears.
 
 ### Test tools
 
-In dev builds, or on any URL with `?test`, a **Test tools** button sits in the bottom-left corner. **Skip to the next day** moves "today" forward a day so you can play a fresh Planeswalk without waiting for midnight. While a test day is active, progress is saved under a separate localStorage key (`magillion.progress.test.v1`), so your real results and streak stay untouched. **Back to the real date** returns to them; **Wipe test results and replay** clears the test saves. The panel also lists the day's prompts.
+In dev builds, or on any URL with `?test`, a **Test tools** button (the flask icon) sits in the header. **Skip to the next day** moves "today" forward a day so you can play a fresh Planeswalk without waiting for midnight. While a test day is active, progress is saved under a separate localStorage key (`magillion.progress.test.v1`), so your real results and streak stay untouched. **Back to the real date** returns to them; **Wipe test results and replay** clears the test saves. The panel also lists the day's prompts.
 
 ## How a round works
 
-The prompt stays hidden until you start the round. Then you get **45 seconds** and **3 attempts**. There is no suggestion list: you type a name and lock it in.
+The prompt stays hidden until you open the pack. Then you get **45 seconds** and **3 attempts**. There is no suggestion list: you type a name and lock it in.
 
 1. **Resolve.** `services/answerResolver.ts` turns the text into one card:
    - An exact name (either face) is taken at its word: `Ice` is *Fire // Ice*.
-   - A partial name is finished as the **most-played card that fits the prompt**, so vagueness never pays: `urza` on "Name a Legendary Creature" becomes *Urza, Lord High Artificer*, and `bolt` on "Name an Instant" becomes *Lightning Bolt*.
-   - Typos are corrected against Scryfall's catalog of every card name (edit distance, filler words optional): `the wizzer` becomes *The Whizzer, Classic Speedster* and `jace mind sculpter` becomes *Jace, the Mind Sculptor*.
+   - Most of a name is enough (`sol rin`), and so is a legend's name before the comma. When several cards share it, it counts as the **most-played card that fits the prompt**: `urza` on "Name a Legendary Creature" becomes *Urza, Lord High Artificer*.
+   - A word that's only part of some names (`bolt`, `dragon`) names nothing. The player is asked for more of the name, at no cost.
+   - Small typos are corrected against Scryfall's catalog of every card name (one or two edits, none in words of four letters or fewer, filler words optional): `the wizzer` becomes *The Whizzer, Classic Speedster* and `jace mind sculpter` becomes *Jace, the Mind Sculptor*.
    - "Most-played" is measured across Commander and 60-card play, so a partial name never lands on a card that's obscure in Commander but a staple in Modern or Vintage.
 2. **Pool and prompt check.** The card must be a real tournament card (legal, restricted or banned in Vintage or Commander) and fit the prompt; validators inspect every face. That admits *Mana Crypt*, *Black Lotus* and ante cards, and turns away Un-cards, Arena-only Alchemy cards, tokens and meld results. A miss costs an attempt and explains why. Naming a card you already used, or a name that matches nothing, costs no attempt.
 3. **Score.** The card's play in its most-played format becomes 50–1,000 obscurity points and a tier, plus up to 100 speed-bonus points for time left on the clock.
@@ -125,7 +128,8 @@ src/
     audioCues.ts            Procedural Web Audio cues per tier
     share.ts                Spoiler-free share text
   data/
-    questionPool.ts         ~480 prompts in tables, seeded daily selector (7 categories a day)
+    questionPool.ts         Prompts in tables, seeded daily selector (7 categories a day)
+    questionSpread.ts       What makes a prompt worth dealing; questionSpread.json lists those that are
     questionFactories.ts    Validator builders: types, keywords, subtypes, colors, text, mana, names
     planes.ts               The ten planes of the Planeswalk and where your total puts you
     rarityTiers.ts          Tier thresholds and visual tokens
@@ -136,16 +140,19 @@ src/
                             answer field, summary, test tools, SVG art
 scripts/
   build-metagame.ts         Nightly 60-card snapshot builder
+  audit-questions.ts        Checks every prompt's answers against every real card
   metagame/parse.ts         Pure parsing and counting (unit tested)
 ```
 
 ### Adding a prompt
 
+Only prompts with both famous and forgotten answers are dealt. After changing prompts, run `npm run data:questions` (about a minute and a half; it needs the card file `npm run data:metagame` caches). It tests every prompt against every real card and keeps those whose most-played answer scores 115 or less, with at least five answers at 976 or more, at least eight between, and no more than 800 in all. Add `-- --verbose` to see every prompt's numbers.
+
 Most prompts are one row in a table in `data/questionPool.ts`: add a creature type to `CREATURE_TYPES`, a keyword to `CARD_KEYWORDS`, a phrase to `TEXT_PROMPTS`, and so on. For something new, use a factory from `data/questionFactories.ts` (`typeQuestion`, `faceTypesQuestion`, `keywordQuestion`, `keywordCreatureQuestion`, `subtypeQuestion`, `textQuestion`, `colorsQuestion`, `colorTypeQuestion`, `statQuestion`, `cardQuestion`) or write a `validatorFn` by hand.
 
 `scryfallQueryHint` must be valid Scryfall syntax that matches every card the validator accepts (it may match more): the answer box completes partial names inside it, and the reveal links to it. Wrap any `or` in parentheses. Mark a prompt `status: 'experimental'` to keep it out of the rotation, and never rename an id, since each day's results store them.
 
-The daily selector shuffles the categories with a PRNG seeded by the UTC date, takes seven, and picks one prompt from each, so changing the pool changes future days; a day already started keeps its stored prompts.
+The daily selector shuffles the prompts with a PRNG seeded by the UTC date and takes the first seven from different categories, skipping any dealt in the last six days, so changing the pool changes future days; a day already started keeps its stored prompts.
 
 ### Tuning or adding a format
 

@@ -34,7 +34,7 @@ export function RevealPanel({ reveal, roundLabel, isLastRound, arrival, onNext }
   }, []);
 
   const notes = [...reveal.notes, ...score.notes].filter((n): n is string => Boolean(n));
-  const nextLabel = isLastRound ? 'See where you walked' : 'Next round';
+  const nextLabel = isLastRound ? 'See where you walked' : 'Next pack';
   const prismatic = tier.id === 'serialized';
 
   return (
@@ -50,7 +50,7 @@ export function RevealPanel({ reveal, roundLabel, isLastRound, arrival, onNext }
       </div>
 
       <motion.div
-        className="text-center lg:text-left"
+        className="engraved-panel px-5 py-7 text-center sm:px-8 lg:text-left"
         initial={{ opacity: 0, x: 16 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.6, delay: 0.55 }}

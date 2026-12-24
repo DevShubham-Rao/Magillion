@@ -89,6 +89,7 @@ export interface Rejection {
   reason: string;
   cardName?: string;
   cardArt?: string;
+  cardArtist?: string;
   /** The card the typed text was completed or corrected into. */
   readAs?: string;
   /** Whether this rejection used up one of the round's attempts. */

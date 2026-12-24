@@ -1,6 +1,12 @@
-export function SiteFooter() {
+import type { Plane } from '../data/planes';
+import { ArtCredit } from './Planeswalk';
+
+export function SiteFooter({ plane }: { plane: Plane }) {
   return (
-    <footer className="relative z-10 mx-auto mt-auto w-full max-w-3xl px-6 pb-8 pt-16 text-center text-xs leading-relaxed text-ash/80">
+    <footer className="relative z-10 mx-auto mt-auto w-full max-w-3xl px-6 pb-8 pt-16 text-center text-xs leading-relaxed text-parchment/70">
+      <p className="mb-2 text-sm text-parchment/90">
+        {plane.name} art: <ArtCredit plane={plane} />, © Wizards of the Coast
+      </p>
       <p>
         Card data, images and EDHREC ranks from{' '}
         <a className="underline decoration-ash/40 underline-offset-2 hover:text-parchment" href="https://scryfall.com" target="_blank" rel="noreferrer">

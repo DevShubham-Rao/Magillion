@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NameIndex, editDistance, wordCost } from './fuzzy';
+import { NameIndex, editDistance, nameCost, wordCost } from './fuzzy';
 
 const NAMES = [
   'The Whizzer, Classic Speedster',
@@ -31,6 +31,36 @@ describe('wordCost', () => {
     expect(wordCost('sculpt', 'sculptor')).toBe(0);
     expect(wordCost('wizzer', 'whizzer')).toBe(1);
     expect(wordCost('zzz', 'whizzer')).toBe(Number.POSITIVE_INFINITY);
+  });
+});
+
+describe('nameCost', () => {
+  const names = (typed: string, name: string) => Number.isFinite(nameCost(typed, name));
+
+  it('takes shortened names that can only mean that card', () => {
+    expect(names('urza', 'Urza, Lord High Artificer')).toBe(true);
+    expect(names('sol rin', 'Sol Ring')).toBe(true);
+    expect(names('swords to plow', 'Swords to Plowshares')).toBe(true);
+    expect(names('mind sculptor', 'Jace, the Mind Sculptor')).toBe(true);
+    expect(names('sword fire ice', 'Sword of Fire and Ice')).toBe(true);
+    expect(names('petty theft', 'Brazen Borrower // Petty Theft')).toBe(true);
+    expect(names('sol kanar', "Sol'kanar the Swamp King")).toBe(false);
+  });
+
+  it('turns down words that only appear in the name', () => {
+    expect(names('lightning', 'Lightning Bolt')).toBe(false);
+    expect(names('dragon', 'Dragonstorm')).toBe(false);
+    expect(names('dragon', 'Goldspan Dragon')).toBe(false);
+    expect(names('the', 'The One Ring')).toBe(false);
+    expect(names('ring', 'Sol Ring')).toBe(false);
+    expect(names('lord high', 'Urza, Lord High Artificer')).toBe(false);
+  });
+
+  it('forgives a slip but not a guess', () => {
+    expect(names('counterspel', 'Counterspell')).toBe(true);
+    expect(names('lightning bolr', 'Lightning Bolt')).toBe(true);
+    expect(names('lightening bolt', 'Lightning Bolt')).toBe(true);
+    expect(names('thunder bolt', 'Lightning Bolt')).toBe(false);
   });
 });
 

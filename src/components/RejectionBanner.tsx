@@ -15,6 +15,11 @@ function attemptLine(rejection: Rejection): string {
   return rejection.attemptsLeft === 1 ? 'Last attempt left.' : `${rejection.attemptsLeft} attempts left.`;
 }
 
+/** On short screens the banner would open below the fold. */
+const keepInView = (el: HTMLElement | null) => {
+  el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+};
+
 /** Explains why an answer was turned away and what it cost. */
 export function RejectionBanner({ rejection, onDismiss }: { rejection: Rejection | null; onDismiss: () => void }) {
   return (
@@ -22,6 +27,7 @@ export function RejectionBanner({ rejection, onDismiss }: { rejection: Rejection
       {rejection && (
         <motion.div
           key={`${rejection.title}-${rejection.cardName ?? ''}-${rejection.attemptsLeft}`}
+          ref={keepInView}
           role="alert"
           initial={{ opacity: 0, y: -8, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1, x: [0, -6, 5, -3, 0] }}
@@ -37,7 +43,7 @@ export function RejectionBanner({ rejection, onDismiss }: { rejection: Rejection
             <img
               src={rejection.cardArt}
               alt=""
-              className="h-14 w-20 shrink-0 rounded-[2px] object-cover opacity-80 grayscale-[0.5] sm:h-16 sm:w-24"
+              className="h-14 w-20 shrink-0 rounded-[2px] object-cover sm:h-16 sm:w-24"
               style={{ boxShadow: `0 0 0 1px ${ACCENT[rejection.kind]}88` }}
             />
           ) : (
@@ -50,6 +56,9 @@ export function RejectionBanner({ rejection, onDismiss }: { rejection: Rejection
             {rejection.readAs && <p className="mt-0.5 text-xs text-ash">Read as {rejection.readAs}</p>}
             <p className="mt-0.5 text-sm leading-relaxed text-parchment/85">{rejection.reason}</p>
             <p className="mt-1 text-xs font-semibold text-parchment/60">{attemptLine(rejection)}</p>
+            {rejection.cardArt && rejection.cardArtist && (
+              <p className="mt-0.5 text-[11px] text-ash">Art by {rejection.cardArtist}, © Wizards of the Coast</p>
+            )}
           </div>
           <button
             type="button"

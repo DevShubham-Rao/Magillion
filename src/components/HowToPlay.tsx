@@ -7,6 +7,7 @@ import { FiligreeDivider, FiligreeFrame } from './art/Filigree';
 import { MAX_ATTEMPTS, MAX_SPEED_BONUS, ROUND_SECONDS } from '../data/gameRules';
 import { DAILY_QUESTION_COUNT } from '../data/questionPool';
 import { PLANES } from '../data/planes';
+import { ArtCredit } from './Planeswalk';
 
 export function HowToPlay({ open, onClose }: { open: boolean; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -65,12 +66,13 @@ export function HowToPlay({ open, onClose }: { open: boolean; onClose: () => voi
 
             <ol className="mx-auto max-w-prose list-decimal space-y-3 pl-5 text-[15px] leading-relaxed text-parchment/85 marker:font-display marker:text-gold">
               <li>
-                Each round asks you to name a card, like “Name an Artifact.” You have {ROUND_SECONDS} seconds and{' '}
-                {MAX_ATTEMPTS} attempts. There's no suggestion list: you have to know the card.
+                Each round is a sealed pack. Open it and you get a prompt, like “Name a Dragon.” You have {ROUND_SECONDS}{' '}
+                seconds and {MAX_ATTEMPTS} attempts. There's no suggestion list: you have to know the card.
               </li>
               <li>
-                Typos are corrected for you. A partial name like “urza” is finished as the most-played matching card
-                that fits the prompt, so a vague answer earns the fewest points.
+                Small typos are fine, and so is most of a name: “sol rin” or “jace mind sculptor”. When a short name like
+                “urza” fits several cards, it counts as the most-played one. If it isn't clear which card you mean, you can
+                try again for free.
               </li>
               <li>
                 Any paper card counts, banned ones included, as long as it fits the prompt. Un-cards and cards that only
@@ -91,16 +93,20 @@ export function HowToPlay({ open, onClose }: { open: boolean; onClose: () => voi
             </ol>
 
             <h3 className="mt-8 text-center font-display text-lg font-semibold text-gold-pale">The planes</h3>
-            <ul className="mx-auto mt-4 grid max-w-md grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
+            <ul className="mx-auto mt-4 max-w-md space-y-1.5 text-sm">
               {PLANES.map((plane) => (
                 <li key={plane.id} className="flex items-baseline justify-between gap-3">
-                  <span className="font-display font-semibold" style={{ color: plane.accent }}>
-                    {plane.name}
+                  <span>
+                    <span className="font-display font-semibold" style={{ color: plane.accent }}>
+                      {plane.name}
+                    </span>
+                    <ArtCredit plane={plane} className="ml-2 text-xs text-ash" />
                   </span>
                   <span className="tabular text-ash">{plane.reach.toLocaleString('en-US')}</span>
                 </li>
               ))}
             </ul>
+            <p className="mt-3 text-center text-xs text-ash">All card art © Wizards of the Coast, shown from Scryfall.</p>
 
             <h3 className="mt-8 text-center font-display text-lg font-semibold text-gold-pale">Obscurity tiers</h3>
             <ul className="mx-auto mt-4 max-w-md divide-y divide-gold/10">

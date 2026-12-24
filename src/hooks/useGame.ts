@@ -288,7 +288,7 @@ export function useGame(): GameController {
           saveRound(giveTimeBack(round.wrongAttempts));
           setRejection({
             kind: 'lookup',
-            title: 'No such card in the Multiverse',
+            title: 'Which card is that?',
             reason: resolution.message,
             costAttempt: false,
             attemptsLeft: MAX_ATTEMPTS - round.wrongAttempts,
@@ -314,6 +314,7 @@ export function useGame(): GameController {
           reason: resolution.message,
           cardName: resolution.card.name,
           cardArt: getImageUris(resolution.card)?.art_crop,
+          cardArtist: resolution.card.artist ?? resolution.card.card_faces?.[0]?.artist,
           readAs: resolution.readAs,
           costAttempt: resolution.costsAttempt,
           attemptsLeft: MAX_ATTEMPTS - wrongAttempts,
@@ -342,21 +343,18 @@ export function useGame(): GameController {
     [currentQuestion, reveal, loss, answers, roundNumber, recordAnswer, saveRound, loseRound, setBusyState],
   );
 
-  /** Moves on and starts the next clock straight away: the click is the "ready". */
+  /** On to the next sealed pack. Its clock waits for `beginRound`. */
   const advance = useCallback(() => {
     setReveal(null);
     setLoss(null);
     setRejection(null);
-    if (answers.length < questions.length) startRound(answers.length + 1);
-  }, [answers.length, questions.length, startRound]);
+  }, []);
 
   const pass = useCallback(() => {
     if (busyRef.current || !currentQuestion || reveal || loss) return;
     recordAnswer(emptyAnswer(roundNumber, currentQuestion.id, 'passed'));
     setRejection(null);
-    const next = roundNumber + 1;
-    if (next <= questions.length) startRound(next);
-  }, [currentQuestion, reveal, loss, roundNumber, recordAnswer, questions.length, startRound]);
+  }, [currentQuestion, reveal, loss, roundNumber, recordAnswer]);
 
   const startNewDay = useCallback(() => {
     const today = utcDateKey();

@@ -23,7 +23,7 @@ export function RoundLostPanel({ loss, roundLabel, isLastRound, onNext }: RoundL
 
   const timeout = loss.reason === 'timeout';
   const Icon = timeout ? Hourglass : ShieldX;
-  const nextLabel = isLastRound ? 'See where you walked' : 'Next round';
+  const nextLabel = isLastRound ? 'See where you walked' : 'Next pack';
 
   return (
     <section aria-labelledby="lost-title" className="mx-auto w-full max-w-2xl">

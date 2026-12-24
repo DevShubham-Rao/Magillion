@@ -119,6 +119,27 @@ class AudioCues {
     this.tone(1320, 0, 0.06, { type: 'square', gain: 0.05 });
   }
 
+  /** Foil tearing: a short burst of rising, filtered noise. */
+  tear(): void {
+    const { ctx, master } = this;
+    if (!this.ready || !ctx || !master) return;
+    const seconds = 0.4;
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    // Gaps in the noise make it crackle like a wrapper.
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() < 0.35 ? (Math.random() * 2 - 1) * (1 - i / data.length) : 0;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1800, ctx.currentTime);
+    filter.frequency.linearRampToValueAtTime(5200, ctx.currentTime + seconds);
+    const gain = ctx.createGain();
+    gain.gain.value = 0.5;
+    source.connect(filter).connect(gain).connect(master);
+    source.start();
+  }
+
   flip(): void {
     if (!this.ready) return;
     this.tone(330, 0, 0.18, { type: 'sine', gain: 0.18 });

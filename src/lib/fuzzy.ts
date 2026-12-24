@@ -1,13 +1,12 @@
 import { normalizeName } from './cardFaces';
 
 /**
- * Typo-tolerant card-name matching over Scryfall's full name catalog.
- *
- * Each typed word must match a word in the card name, either as a prefix
- * ("sculpt" → Sculptor) or within a small edit distance ("wizzer" →
- * Whizzer). Filler words like "the" are optional, and spacing differences
- * are caught by comparing names with all spaces and punctuation removed
- * ("boom pile" → Boompile).
+ * Typo-tolerant card-name matching. The typed text has to amount to one
+ * card's name: most of the full name ("jace mind sculptor"), or a legend's
+ * name before the comma ("urza"). Words can be cut short ("sol rin") or
+ * carry a small typo ("wizzer" → Whizzer), filler words like "the" are
+ * optional, and spacing doesn't matter ("boom pile" → Boompile). A lone
+ * common word ("dragon", "lightning") names nothing.
  */
 
 export const STOPWORDS = new Set(['the', 'of', 'a', 'an', 'and', 'to', 'in', 'from', 'with', 'for', 'on', 'at', 'by']);
@@ -24,11 +23,16 @@ export function nameWords(value: string): string[] {
 
 /** Edits allowed for a word of this length. Short words must be typed exactly. */
 export function maxEditsFor(length: number): number {
-  if (length <= 3) return 0;
-  if (length <= 5) return 1;
-  if (length <= 8) return 2;
-  return 3;
+  if (length <= 4) return 0;
+  if (length <= 8) return 1;
+  return 2;
 }
+
+/** Edits allowed across a whole name. */
+const MAX_NAME_EDITS = 2;
+
+/** Share of the name's letters that have to be typed. */
+const MIN_COVERAGE = 0.6;
 
 /**
  * Optimal-string-alignment distance (Levenshtein plus adjacent swaps),
@@ -66,23 +70,99 @@ export function wordCost(typed: string, target: string): number {
   if (target.startsWith(typed)) return 0;
   const limit = maxEditsFor(typed.length);
   if (limit === 0) return Number.POSITIVE_INFINITY;
-  const whole = editDistance(typed, target, limit);
-  // A half-typed word with a typo in it: compare to the start of the target.
-  const partial =
-    target.length > typed.length + 1 ? editDistance(typed, target.slice(0, typed.length), limit) + 0.5 : Number.POSITIVE_INFINITY;
-  const best = Math.min(whole, partial);
-  return best <= limit ? best : Number.POSITIVE_INFINITY;
+  const edits = editDistance(typed, target, limit);
+  return edits <= limit ? edits : Number.POSITIVE_INFINITY;
 }
 
-interface IndexedName {
-  name: string;
+/** One way to say a card's name: in full, one face, or a legend's short name. */
+interface Spelling {
+  /** The words that have to be there. */
+  required: string[];
+  /** Every word that may be typed. */
   words: string[];
   compact: string;
 }
 
+function significantWords(value: string): string[] {
+  const words = nameWords(value);
+  const significant = words.filter((w) => !STOPWORDS.has(w));
+  return significant.length > 0 ? significant : words;
+}
+
+function spellingsOf(name: string): Spelling[] {
+  const parts = name.includes(' // ') ? [name, ...name.split(' // ')] : [name];
+  return parts.flatMap((part) => {
+    const words = significantWords(part);
+    const full = { required: words, words, compact: normalizeName(part) };
+    const comma = part.indexOf(',');
+    if (comma < 0 || part.includes(' // ')) return [full];
+    const short = part.slice(0, comma);
+    return [full, { required: significantWords(short), words, compact: normalizeName(short) }];
+  });
+}
+
+function spellingCost(tokens: readonly string[], compactInput: string, spelling: Spelling): number {
+  const { required, words, compact } = spelling;
+  const typedLetters = new Map<number, number>();
+  let cost = 0;
+  for (const token of tokens) {
+    let best = Number.POSITIVE_INFINITY;
+    let at = -1;
+    for (let i = 0; i < words.length; i++) {
+      if (typedLetters.has(i)) continue;
+      const c = wordCost(token, words[i] as string);
+      if (c < best) {
+        best = c;
+        at = i;
+      }
+      if (best === 0) break;
+    }
+    if (at < 0) {
+      cost = Number.POSITIVE_INFINITY;
+      break;
+    }
+    cost += best;
+    typedLetters.set(at, Math.min(token.length, (words[at] as string).length));
+  }
+
+  if (cost <= MAX_NAME_EDITS) {
+    let covered = 0;
+    let missing = 0;
+    // A short name is always the first words of the full one, so indexes line up.
+    required.forEach((_, i) => {
+      covered += typedLetters.get(i) ?? 0;
+      if (!typedLetters.has(i)) missing++;
+    });
+    const letters = required.reduce((sum, w) => sum + w.length, 0);
+    if (missing <= (required.length >= 3 ? 1 : 0) && covered >= letters * MIN_COVERAGE) return cost;
+  }
+
+  // Spacing and punctuation differences ("boom pile" vs "Boompile").
+  const limit = maxEditsFor(compactInput.length);
+  const edits = editDistance(compactInput, compact, limit);
+  return edits <= limit ? edits : Number.POSITIVE_INFINITY;
+}
+
+/** Typos between what was typed and a card's name: 0 for none, Infinity when it isn't that card. */
+export function nameCost(typed: string, name: string): number {
+  return costOf(typed, spellingsOf(name));
+}
+
+function costOf(typed: string, spellings: readonly Spelling[]): number {
+  const tokens = significantWords(typed);
+  const compact = normalizeName(typed);
+  if (tokens.length === 0 || compact.length < 3) return Number.POSITIVE_INFINITY;
+  return Math.min(...spellings.map((s) => spellingCost(tokens, compact, s)));
+}
+
+interface IndexedName {
+  name: string;
+  spellings: Spelling[];
+}
+
 export interface NameMatch {
   name: string;
-  /** Total edits needed; 0 means every typed word was a prefix of the name. */
+  /** Typos in what was typed; 0 for none. */
   cost: number;
 }
 
@@ -90,7 +170,7 @@ export class NameIndex {
   private readonly entries: IndexedName[];
 
   constructor(names: readonly string[]) {
-    this.entries = names.map((name) => ({ name, words: nameWords(name), compact: normalizeName(name) }));
+    this.entries = names.map((name) => ({ name, spellings: spellingsOf(name) }));
   }
 
   get size(): number {
@@ -99,52 +179,11 @@ export class NameIndex {
 
   /** Closest names to the input, best first. */
   search(input: string, limit = 10): NameMatch[] {
-    const typedWords = nameWords(input);
-    const significant = typedWords.filter((w) => !STOPWORDS.has(w));
-    const tokens = significant.length > 0 ? significant : typedWords;
-    const compactInput = normalizeName(input);
-    if (tokens.length === 0 || compactInput.length < 3) return [];
-    const compactLimit = maxEditsFor(compactInput.length);
-
     const matches: NameMatch[] = [];
-    for (const entry of this.entries) {
-      let cost = 0;
-      let matched = true;
-      for (const token of tokens) {
-        let best = Number.POSITIVE_INFINITY;
-        for (const word of entry.words) {
-          const c = wordCost(token, word);
-          if (c < best) best = c;
-          if (best === 0) break;
-        }
-        if (best === Number.POSITIVE_INFINITY) {
-          matched = false;
-          break;
-        }
-        cost += best;
-      }
-
-      if (!matched) {
-        // Spacing and punctuation differences ("boom pile" vs "Boompile").
-        if (entry.compact.startsWith(compactInput)) {
-          matched = true;
-          cost = 0;
-        } else if (compactLimit > 0 && Math.abs(entry.compact.length - compactInput.length) <= compactLimit) {
-          const d = editDistance(compactInput, entry.compact, compactLimit);
-          if (d <= compactLimit) {
-            matched = true;
-            cost = d;
-          }
-        }
-      }
-
-      if (matched) {
-        // Prefer names without lots of extra words.
-        const extra = Math.max(0, entry.words.length - tokens.length) * 0.01;
-        matches.push({ name: entry.name, cost: cost + extra });
-      }
+    for (const { name, spellings } of this.entries) {
+      const cost = costOf(input, spellings);
+      if (Number.isFinite(cost)) matches.push({ name, cost });
     }
-
     matches.sort((a, b) => a.cost - b.cost || a.name.length - b.name.length);
     return matches.slice(0, limit);
   }

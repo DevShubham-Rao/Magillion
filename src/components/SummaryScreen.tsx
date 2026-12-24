@@ -61,6 +61,7 @@ function AnswerTile({ answer, question, index }: { answer: AnswerRecord; questio
         {answer.card?.name ?? 'No card named'}
       </p>
       <p className="truncate text-xs text-ash">{question?.shortLabel}</p>
+      {answer.card?.artist && <p className="truncate text-[11px] text-ash">Art by {answer.card.artist}</p>}
     </motion.li>
   );
 }
@@ -106,7 +107,7 @@ export function SummaryScreen({
   ];
 
   return (
-    <section aria-labelledby="summary-title" className="mx-auto w-full max-w-5xl text-center">
+    <section aria-labelledby="summary-title" className="engraved-panel mx-auto w-full max-w-5xl px-4 py-8 text-center sm:px-8">
       <p className="font-flavor text-lg italic text-parchment/65">
         Planeswalk #{puzzleNumber}, {formatDateKey(dateKey)}
       </p>

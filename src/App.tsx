@@ -62,11 +62,17 @@ export default function App() {
   const roundLabel = `Round ${toNumeral(Math.min(game.roundIndex + 1, game.questions.length))} of ${toNumeral(game.questions.length)}`;
   const revealRoundLabel = `Round ${toNumeral(game.roundIndex)} of ${toNumeral(game.questions.length)}`;
   const isLastRound = game.roundIndex >= game.questions.length;
-  const onLanding = game.view === 'ready';
+  const onLanding = game.view === 'ready' && game.roundIndex === 0;
 
-  const stageKey = `${game.dateKey}-${game.view === 'ready' ? 'question' : game.view}-${
+  const stageKey = `${game.dateKey}-${game.view}-${
     game.view === 'question' || game.view === 'ready' ? game.roundIndex : ''
   }`;
+
+  // Results are taller than packs, so a new screen could otherwise start half scrolled away.
+  useEffect(() => {
+    // Braces matter: newer browsers return a promise here, which React would take for a cleanup.
+    window.scrollTo(0, 0);
+  }, [stageKey]);
 
   return (
     <div className="relative flex min-h-dvh flex-col overflow-x-hidden">
@@ -87,7 +93,7 @@ export default function App() {
           <div className="min-w-0">
             {!onLanding && (
               <>
-                <FormatBanner />
+                {game.view === 'question' && <FormatBanner />}
                 <PlanarBar total={total} className="mt-5 lg:hidden" />
               </>
             )}
@@ -98,7 +104,8 @@ export default function App() {
                 className={onLanding ? '' : 'mt-6 sm:mt-8'}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
+                // Quick: the next prompt's clock is already running.
+                exit={{ opacity: 0, transition: { duration: 0.12 } }}
                 transition={{ duration: 0.32, ease: 'easeOut' }}
               >
                 {(game.view === 'question' || game.view === 'ready') && game.currentQuestion && (
@@ -142,7 +149,7 @@ export default function App() {
         </div>
       </main>
 
-      <SiteFooter />
+      <SiteFooter plane={position.plane} />
       <HowToPlay open={helpOpen} onClose={closeHelp} />
     </div>
   );

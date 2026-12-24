@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVE_QUESTIONS, DAILY_QUESTION_COUNT, QUESTION_POOL, questionById, selectDailyQuestions } from './questionPool';
+import questionSpread from './questionSpread.json';
+import { isWellSpread, summarizeSpread } from './questionSpread';
+import { addDays } from '../lib/dates';
 import { makeCard } from '../test/fixtures';
 import { checkCardEligibility } from '../services/cardEligibility';
 import { sanitizeInput } from '../services/scryfallService';
@@ -32,13 +35,34 @@ describe('daily selection', () => {
     }
   });
 
+  it('rests a prompt for six days after dealing it', () => {
+    const month = Array.from({ length: 30 }, (_, i) => selectDailyQuestions(addDays('2026-12-24', i)));
+    for (const [i, day] of month.entries()) {
+      expect(new Set(day.map((x) => x.category)).size).toBe(7);
+      const recent = new Set(month.slice(Math.max(0, i - 6), i).flat());
+      expect(day.filter((x) => recent.has(x)).map((x) => x.id)).toEqual([]);
+    }
+  });
+
   it('ships a large pool with unique ids, keeping the original prompt ids', () => {
-    expect(ACTIVE_QUESTIONS.length).toBeGreaterThan(300);
+    expect(ACTIVE_QUESTIONS.length).toBeGreaterThan(150);
     const ids = QUESTION_POOL.map((x) => x.id);
     expect(new Set(ids).size).toBe(ids.length);
     const originals = ['planeswalker', 'legendary-creature', 'commander-legal', 'enchantment', 'artifact', 'instant', 'sorcery'];
     originals.push('land', 'flying-creature', 'activated-ability', 'power-seven', 'dragon', 'phyrexian');
     for (const id of originals) expect(questionById(id), id).toBeDefined();
+  });
+
+  it('deals only prompts with famous and forgotten answers', () => {
+    for (const [id, spread] of Object.entries(questionSpread)) {
+      expect(questionById(id)?.status, id).toBe('active');
+      expect(isWellSpread(spread), id).toBe(true);
+    }
+    const ladder = [60, 200, 300, 400, 500, 600, 700, 800, 900];
+    const rares = [980, 990, 1000, 1000, 1000];
+    expect(isWellSpread(summarizeSpread([...ladder, ...rares]))).toBe(true);
+    expect(isWellSpread(summarizeSpread([...ladder.slice(1), ...rares]))).toBe(false);
+    expect(isWellSpread(summarizeSpread(ladder))).toBe(false);
   });
 
   it('gives every prompt a hint and a self-contained Scryfall query', () => {
@@ -78,6 +102,18 @@ describe('keyword detection', () => {
 });
 
 describe('new prompt kinds', () => {
+  it('checks color, type and mana value together', () => {
+    const bolt = makeCard({ name: 'Bolt', type_line: 'Instant', colors: ['R'], cmc: 1 });
+    expect(q('red-instant-mv-1').validatorFn(bolt).ok).toBe(true);
+    expect(q('red-instant-mv-2').validatorFn(bolt).ok).toBe(false);
+    expect(q('blue-instant-mv-1').validatorFn(bolt).ok).toBe(false);
+    expect(q('pair-white-red').validatorFn(makeCard({ name: 'Boros', colors: ['R', 'W'] })).ok).toBe(true);
+    expect(q('pair-white-red').validatorFn(bolt).ok).toBe(false);
+    const ring = makeCard({ name: 'Ring', type_line: 'Artifact', cmc: 1 });
+    expect(q('noncreature-artifact-mv-1').validatorFn(ring).ok).toBe(true);
+    expect(q('noncreature-artifact-mv-1').validatorFn(makeCard({ name: 'Myr', type_line: 'Artifact Creature — Myr', cmc: 1 })).ok).toBe(false);
+  });
+
   it('checks colors per face', () => {
     const valki = makeCard({
       name: 'Valki, God of Lies // Tibalt, Cosmic Impostor',

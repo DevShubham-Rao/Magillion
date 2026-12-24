@@ -16,9 +16,14 @@ export interface Plane {
   /** One line of flavor, shown when you arrive. */
   line: string;
   accent: string;
-  /** Backdrop colors while you're here. */
-  sky: { top: string; bottom: string; glow: string };
+  /** Color the backdrop art fades into. */
+  shade: string;
+  /** A card whose painting shows this plane. Loaded from Scryfall and credited wherever it appears. */
+  art: { id: string; card: string; artist: string; page: string };
 }
+
+export const planeArtUrl = ({ art: { id } }: Plane) => `https://cards.scryfall.io/art_crop/front/${id[0]}/${id[1]}/${id}.jpg`;
+export const planeArtPage = ({ art }: Plane) => `https://scryfall.com/card/${art.page}`;
 
 export const PLANES: readonly Plane[] = [
   {
@@ -27,7 +32,8 @@ export const PLANES: readonly Plane[] = [
     reach: 0,
     line: 'Where every walk begins.',
     accent: '#C8AA6E',
-    sky: { top: '#19160f', bottom: '#0b0d13', glow: 'rgba(200,170,110,0.16)' },
+    shade: '#0b0d13',
+    art: { id: 'ed4f4210-9871-4cec-9b46-100c80f93cd4', card: 'Academy at Tolaria West', artist: 'James Paick', page: 'opca/9' },
   },
   {
     id: 'ravnica',
@@ -35,7 +41,8 @@ export const PLANES: readonly Plane[] = [
     reach: 300,
     line: 'A city that covers the whole world.',
     accent: '#9BB3D6',
-    sky: { top: '#131926', bottom: '#0a0c12', glow: 'rgba(155,179,214,0.16)' },
+    shade: '#0a0c12',
+    art: { id: '87a6b20d-93f8-4af4-936c-11606e9efd87', card: 'Undercity Reaches', artist: 'Stephan Martiniere', page: 'moc/163' },
   },
   {
     id: 'theros',
@@ -43,7 +50,8 @@ export const PLANES: readonly Plane[] = [
     reach: 700,
     line: 'Where belief gives the gods their shape.',
     accent: '#E8C872',
-    sky: { top: '#0f1430', bottom: '#090b17', glow: 'rgba(232,200,114,0.15)' },
+    shade: '#090b17',
+    art: { id: 'd8da872d-55e0-4596-ba8e-f9ff7b2c0a86', card: 'Nyx', artist: 'Piotr Dura', page: 'moc/61' },
   },
   {
     id: 'innistrad',
@@ -51,7 +59,8 @@ export const PLANES: readonly Plane[] = [
     reach: 1200,
     line: 'Bolt the door before the moon rises.',
     accent: '#B9C4D4',
-    sky: { top: '#10141b', bottom: '#07090d', glow: 'rgba(185,196,212,0.12)' },
+    shade: '#07090d',
+    art: { id: 'c31b0240-38c7-4f0b-a851-cbfdfee9d193', card: 'Stensia', artist: 'Vincent Proce', page: 'moc/159' },
   },
   {
     id: 'zendikar',
@@ -59,7 +68,8 @@ export const PLANES: readonly Plane[] = [
     reach: 1800,
     line: 'Even the land is trying to kill you.',
     accent: '#6FBF8E',
-    sky: { top: '#0c1914', bottom: '#060c0a', glow: 'rgba(111,191,142,0.15)' },
+    shade: '#060c0a',
+    art: { id: '46daa243-7c4e-4b0c-8ec2-e70cba8e72c3', card: 'Murasa', artist: 'Jung Park', page: 'opca/53' },
   },
   {
     id: 'kamigawa',
@@ -67,7 +77,8 @@ export const PLANES: readonly Plane[] = [
     reach: 2500,
     line: 'Spirits, steel and neon light.',
     accent: '#E86F8E',
-    sky: { top: '#1a0e1c', bottom: '#09060c', glow: 'rgba(232,111,142,0.15)' },
+    shade: '#09060c',
+    art: { id: '6d37cf73-e128-4367-b030-313d987fda7a', card: 'Towashi', artist: 'Kamila Szutenberg', page: 'moc/67' },
   },
   {
     id: 'kaldheim',
@@ -75,7 +86,8 @@ export const PLANES: readonly Plane[] = [
     reach: 3300,
     line: 'Ten realms on the branches of the World Tree.',
     accent: '#8FD3E8',
-    sky: { top: '#0a1720', bottom: '#050a0f', glow: 'rgba(143,211,232,0.15)' },
+    shade: '#050a0f',
+    art: { id: '2a098e3b-00e7-48d5-bc0d-f153e7cc5dfd', card: 'Littjara', artist: 'Jonas De Ro', page: 'moc/56' },
   },
   {
     id: 'new-phyrexia',
@@ -83,7 +95,8 @@ export const PLANES: readonly Plane[] = [
     reach: 4200,
     line: 'Everything here is being perfected.',
     accent: '#A4D65E',
-    sky: { top: '#0e1409', bottom: '#060805', glow: 'rgba(164,214,94,0.13)' },
+    shade: '#060805',
+    art: { id: '1a4238ce-2a8f-404f-a893-9bb8b3f26835', card: 'Norn’s Seedcore', artist: 'Alexander Forssberg', page: 'moc/60' },
   },
   {
     id: 'ulgrotha',
@@ -91,7 +104,8 @@ export const PLANES: readonly Plane[] = [
     reach: 5200,
     line: 'Hardly anyone remembers this plane exists.',
     accent: '#C98A5A',
-    sky: { top: '#1a100a', bottom: '#090605', glow: 'rgba(201,138,90,0.14)' },
+    shade: '#090605',
+    art: { id: '0b8a0cad-92df-45a1-a3cc-561be2f06778', card: 'The Dark Barony', artist: 'Pete Venters', page: 'opca/19' },
   },
   {
     id: 'blind-eternities',
@@ -99,7 +113,8 @@ export const PLANES: readonly Plane[] = [
     reach: 6300,
     line: 'Past every plane, where only the rarest sparks drift.',
     accent: '#F2D5FF',
-    sky: { top: '#0c0716', bottom: '#030206', glow: 'rgba(242,213,255,0.15)' },
+    shade: '#030206',
+    art: { id: '3261c7e6-45be-44d1-8855-026359ba0ae7', card: 'Transcendent Message', artist: 'Liiga Smilshkalne', page: 'mom/83' },
   },
 ];
 

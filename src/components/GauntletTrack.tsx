@@ -27,20 +27,21 @@ function Node({ index, answer, current }: { index: number; answer?: AnswerRecord
           <RarityGem tier={tier} size={30} />
         </motion.span>
       ) : answer ? (
-        <span className="grid h-7 w-7 rotate-45 place-items-center border border-ash/40 bg-obsidian sm:h-8 sm:w-8">
-          <span className="-rotate-45 text-xs text-ash">✕</span>
+        <span className="grid h-8 w-6 place-items-center rounded-[2px] border border-ash/40 bg-obsidian sm:h-9 sm:w-7">
+          <span className="text-xs text-ash">✕</span>
         </span>
       ) : (
         <>
           {current && (
-            <span aria-hidden="true" className="absolute inset-0 rotate-45 animate-slow-pulse border border-gold shadow-[0_0_18px_rgba(200,170,110,0.55)]" />
+            <span aria-hidden="true" className="absolute inset-x-1 inset-y-0 animate-slow-pulse rounded-[3px] shadow-[0_0_18px_rgba(200,170,110,0.75)]" />
           )}
+          {/* A little sealed pack: solid crimps top and bottom. */}
           <span
-            className={`grid h-7 w-7 rotate-45 place-items-center border sm:h-8 sm:w-8 ${
-              current ? 'border-gold-pale bg-gold/15' : 'border-gold/25 bg-obsidian'
+            className={`grid h-8 w-6 place-items-center rounded-[2px] border border-y-4 sm:h-9 sm:w-7 ${
+              current ? 'border-gold-pale bg-[#3a2f1a]' : 'border-gold/45 bg-obsidian'
             }`}
           >
-            <span className={`-rotate-45 font-display text-[11px] font-bold ${current ? 'text-gold-pale' : 'text-ash/70'}`}>
+            <span className={`font-display text-[11px] font-bold ${current ? 'text-gold-pale' : 'text-parchment/70'}`}>
               {toNumeral(index + 1)}
             </span>
           </span>
@@ -50,7 +51,7 @@ function Node({ index, answer, current }: { index: number; answer?: AnswerRecord
   );
 }
 
-/** One diamond waypoint per round; answered rounds turn into the gem they earned. */
+/** One sealed pack per round; opened packs turn into the gem they earned. */
 export function GauntletTrack({ total, answers, current }: { total: number; answers: AnswerRecord[]; current: number }) {
   return (
     <nav aria-label="Rounds">

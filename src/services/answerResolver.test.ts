@@ -114,11 +114,18 @@ describe('resolveAnswer', () => {
     expect(result.costsAttempt).toBe(true);
   });
 
-  it('finishes partial names by the ranking the context supplies', async () => {
-    // EDHREC alone would pick Mana Vault (#70); 60-card play makes Mana Crypt the most played.
-    const byEdhrec = await resolveAnswer('mana', ctx(artifact), source);
-    expect(byEdhrec.status === 'accepted' && byEdhrec.card.name).toBe('Mana Vault');
-    const played = await resolveAnswer('mana', { ...ctx(artifact), popularityKey: (c) => (c.name === 'Mana Crypt' ? 0 : 1) }, source);
-    expect(played.status === 'accepted' && played.card.name).toBe('Mana Crypt');
+  it('finishes shared names by the ranking the context supplies', async () => {
+    const chiefFirst = (c: ScryfallCard) => (c.name === 'Urza, Chief Artificer' ? 0 : 1);
+    const played = await resolveAnswer('urza', { ...ctx(), popularityKey: chiefFirst }, source);
+    expect(played.status === 'accepted' && played.card.name).toBe('Urza, Chief Artificer');
+  });
+
+  it('asks for more, for free, when the text is only part of some names', async () => {
+    for (const vague of ['mana', 'the', 'rin', 'vault']) {
+      const result = await resolveAnswer(vague, ctx(artifact), source);
+      expect(result.status, vague).toBe('not_found');
+      // The hint must not give a card away.
+      expect(result.status === 'not_found' && /Vault|Crypt|Ring/.test(result.message), vague).toBe(false);
+    }
   });
 });

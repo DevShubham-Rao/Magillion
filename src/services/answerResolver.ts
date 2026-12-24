@@ -2,25 +2,28 @@ import type { QuestionDefinition, ScryfallCard, ValidationPass } from '../types/
 import { CARD_POOL_QUERY, checkCardEligibility } from './cardEligibility';
 import { buildContainsQuery, buildExactNamesQuery, sanitizeInput, type ScryfallService } from './scryfallService';
 import { getOracleId, nameVariants, normalizeName, splitTypeLine } from '../lib/cardFaces';
-import { nameWords } from '../lib/fuzzy';
+import { nameCost } from '../lib/fuzzy';
 
 /**
  * Turns whatever the player typed into one card, without a suggestion list.
  *
  *  1. Exact name (either face): that card, fits or not.
- *  2. Partial name: among cards in this prompt's pool whose name starts with
- *     (or contains) what was typed, take the most-played one (across
- *     Commander and 60-card play when the context supplies that ranking). A vague answer
- *     always gets the lowest score its letters could earn.
+ *  2. Shortened name: enough of a name to be that card ("urza", "sol rin";
+ *     see `nameCost`). If several cards in this prompt's pool share it, take
+ *     the most-played one (across Commander and 60-card play when the context
+ *     supplies that ranking).
  *  3. No fitting partial match: find the card the player most likely meant
  *     and explain why it doesn't fit.
- *  4. Nothing contains those letters: correct typos against Scryfall's full
- *     name catalog ("the wizzer" → The Whizzer, Classic Speedster).
+ *  4. Still nothing: correct small typos against Scryfall's full name catalog
+ *     ("the wizzer" → The Whizzer, Classic Speedster).
+ *
+ * Anything vaguer than that ("dragon", "the") is handed back for free, with a
+ * nudge to type more of the name.
  */
 
-export type MatchKind = 'exact' | 'completed' | 'contains' | 'corrected';
+export type MatchKind = 'exact' | 'completed' | 'corrected';
 
-const KIND_ORDER: Record<MatchKind, number> = { exact: 0, completed: 1, contains: 2, corrected: 3 };
+const KIND_ORDER: Record<MatchKind, number> = { exact: 0, completed: 1, corrected: 2 };
 
 export type RejectionReason = 'legality' | 'criteria' | 'duplicate';
 
@@ -86,22 +89,11 @@ export function isTraditionalCard(card: ScryfallCard): boolean {
   return !NON_TRADITIONAL_TYPES.test(splitTypeLine(card.type_line).types);
 }
 
-/** How the typed text relates to a card's name or either face name. */
-export function classifyName(card: ScryfallCard, typed: string): MatchKind {
+/** How the typed text names a card (or either face), or null when it's too vague to. */
+export function classifyName(card: ScryfallCard, typed: string): MatchKind | null {
   const compact = normalizeName(typed);
-  const typedWords = nameWords(typed);
-  let best: MatchKind = 'contains';
-  for (const variant of nameVariants(card)) {
-    const n = normalizeName(variant);
-    if (n === compact) return 'exact';
-    if (n.startsWith(compact)) {
-      best = 'completed';
-      continue;
-    }
-    const words = nameWords(variant);
-    if (typedWords.length > 0 && typedWords.every((t) => words.some((w) => w.startsWith(t)))) best = 'completed';
-  }
-  return best;
+  if (nameVariants(card).some((name) => normalizeName(name) === compact)) return 'exact';
+  return nameCost(typed, card.name) === 0 ? 'completed' : null;
 }
 
 /** Lower means fewer points: basic lands first, unranked cards last. */
@@ -228,19 +220,22 @@ export async function resolveAnswer(input: string, ctx: ResolveContext, source: 
     return {
       status: 'not_found',
       typed,
-      message: `No card is named “${typed}”. Type at least three letters and Magillion will finish the name.`,
+      message: `“${typed}” could be a lot of cards. Add a little more of the name.`,
     };
   }
 
-  const toCandidates = (cards: ScryfallCard[], kind?: MatchKind): Candidate[] =>
-    cards.filter(isTraditionalCard).map((card) => ({ card, kind: kind ?? classifyName(card, cleaned), cost: 0 }));
+  const toCandidates = (cards: ScryfallCard[]): Candidate[] =>
+    cards.filter(isTraditionalCard).flatMap((card) => {
+      const kind = classifyName(card, cleaned);
+      return kind ? [{ card, kind, cost: 0 }] : [];
+    });
 
   // 2. Partial name, completed within this prompt's pool.
   const pool = await poolPromise;
   const fromPool = chooseCandidate(toCandidates(pool.cards), ctx, typed);
   if (fromPool?.status === 'accepted') return fromPool;
 
-  // 3. Any card with those words, to explain why it doesn't fit.
+  // 3. Any card by that name, to explain why it doesn't fit.
   const anywhere = await source.searchByPopularity(`${contains} game:paper`);
   const fromAnywhere = chooseCandidate(toCandidates([...pool.cards, ...anywhere.cards]), ctx, typed);
   if (fromAnywhere) return fromAnywhere;
@@ -251,7 +246,8 @@ export async function resolveAnswer(input: string, ctx: ResolveContext, source: 
     const matches = index.search(cleaned, 12);
     const bestCost = matches[0]?.cost;
     if (bestCost !== undefined) {
-      const close = matches.filter((m) => m.cost <= bestCost + 0.5).slice(0, 10);
+      // Only the closest: a worse match that happens to fit the prompt isn't what they typed.
+      const close = matches.filter((m) => m.cost === bestCost).slice(0, 10);
       const costByName = new Map(close.map((m) => [m.name, m.cost]));
       const found = await source.searchByPopularity(`${buildExactNamesQuery(close.map((m) => m.name))} game:paper`);
       const corrected = chooseCandidate(
@@ -265,7 +261,7 @@ export async function resolveAnswer(input: string, ctx: ResolveContext, source: 
     }
   } else {
     const fuzzy = await source.getCardByFuzzyName(cleaned);
-    if (fuzzy && isTraditionalCard(fuzzy)) {
+    if (fuzzy && isTraditionalCard(fuzzy) && Number.isFinite(nameCost(cleaned, fuzzy.name))) {
       const corrected = chooseCandidate([{ card: fuzzy, kind: 'corrected', cost: 1 }], ctx, typed);
       if (corrected) return corrected;
     }
@@ -274,6 +270,9 @@ export async function resolveAnswer(input: string, ctx: ResolveContext, source: 
   return {
     status: 'not_found',
     typed,
-    message: `No card matches “${typed}”, even allowing for typos. Check the spelling and try again.`,
+    message:
+      anywhere.cards.length > 0
+        ? `“${typed}” could be a few different cards. Add a little more of the name.`
+        : `“${typed}” doesn’t ring a bell. Try the name another way.`,
   };
 }

@@ -40,7 +40,7 @@ export function RoundTimer({
 
   return (
     <div className="flex flex-col items-center">
-      <div className="relative h-36 w-36 sm:h-48 sm:w-48">
+      <div className="relative h-24 w-24 sm:h-32 sm:w-32">
         <svg viewBox="0 0 220 220" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
           <circle cx="110" cy="110" r={RING_RADIUS} fill="none" stroke="rgba(200,170,110,.14)" strokeWidth="4" />
           <circle
@@ -64,7 +64,7 @@ export function RoundTimer({
         </div>
       </div>
       <p
-        className={`tabular mt-2 font-display text-2xl font-bold transition-colors ${urgent ? 'text-ember' : 'text-gold-pale'}`}
+        className={`art-text tabular mt-1 font-display text-2xl font-bold transition-colors ${urgent ? 'text-ember' : 'text-gold-pale'}`}
         role="timer"
         aria-label={`${seconds} seconds left`}
       >

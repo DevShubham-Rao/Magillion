@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { PLANES, planarPosition, type Plane } from '../data/planes';
+import { PLANES, planarPosition, planeArtPage, planeArtUrl, type Plane } from '../data/planes';
 
 /** A four-point spark: the player's planeswalker spark on the path. */
 export function Spark({ color, size = 23 }: { color: string; size?: number }) {
@@ -11,7 +11,21 @@ export function Spark({ color, size = 23 }: { color: string; size?: number }) {
   );
 }
 
-/** The backdrop takes on the colors of whichever plane you're on. */
+/** Names the painting on screen, who painted it and who owns it. */
+export function ArtCredit({ plane, className }: { plane: Plane; className?: string }) {
+  return (
+    <a
+      className={`underline decoration-current/40 underline-offset-2 hover:text-parchment ${className ?? ''}`}
+      href={planeArtPage(plane)}
+      target="_blank"
+      rel="noreferrer"
+    >
+      “{plane.art.card}” by {plane.art.artist}
+    </a>
+  );
+}
+
+/** The backdrop is a painting of whichever plane you're on, under a separate layer of shade. */
 export function PlanarSky({ plane }: { plane: Plane }) {
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0">
@@ -23,16 +37,20 @@ export function PlanarSky({ plane }: { plane: Plane }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 1.8, ease: 'easeInOut' }}
-          style={{
-            background: `radial-gradient(1100px 650px at 50% -8%, ${plane.sky.glow}, transparent 62%), linear-gradient(180deg, ${plane.sky.top} 0%, ${plane.sky.bottom} 72%)`,
-          }}
-        />
+        >
+          <img src={planeArtUrl(plane)} alt="" className="h-full w-full object-cover" />
+          <div
+            className="absolute inset-0"
+            style={{ background: `linear-gradient(180deg, ${plane.shade}66 0%, ${plane.shade}99 45%, ${plane.shade}f2 100%)` }}
+          />
+        </motion.div>
       </AnimatePresence>
     </div>
   );
 }
 
-const STATION = 23;
+const STATION = 34;
+const SPARK = 23;
 
 function statusText(total: number): string {
   const { plane, next } = planarPosition(total);
@@ -83,37 +101,37 @@ export function PlanarRail({ total, className }: { total: number; className?: st
               <div className="min-w-0 text-right leading-tight">
                 <p
                   className={`font-display text-[13px] font-semibold ${
-                    current ? 'text-parchment' : reached ? 'text-parchment/65' : 'text-ash/55'
+                    current ? 'text-parchment' : reached ? 'text-parchment/85' : 'text-parchment/60'
                   }`}
                   style={current ? { color: plane.accent } : undefined}
                 >
                   {plane.name}
                 </p>
-                <p className="tabular text-[11px] text-ash/65">{plane.reach.toLocaleString('en-US')}</p>
+                <p className="tabular text-[11px] text-parchment/60">{plane.reach.toLocaleString('en-US')}</p>
               </div>
-              <span className="grid shrink-0 place-items-center" style={{ width: STATION, height: STATION }}>
-                <span
-                  className="block h-2.5 w-2.5 rounded-full"
-                  style={{
-                    background: reached ? plane.accent : 'transparent',
-                    border: `1px solid ${plane.accent}`,
-                    opacity: reached ? 1 : 0.4,
-                  }}
-                />
-              </span>
+              <img
+                src={planeArtUrl(plane)}
+                alt=""
+                title={`“${plane.art.card}” by ${plane.art.artist}, © Wizards of the Coast`}
+                width={STATION}
+                height={STATION}
+                className="shrink-0 rounded-full bg-obsidian object-cover"
+                style={{ width: STATION, height: STATION, boxShadow: `0 0 0 ${reached ? 2 : 1}px ${plane.accent}${reached ? '' : '66'}` }}
+              />
             </li>
           );
         })}
       </ol>
       <motion.div
         aria-hidden="true"
-        className="absolute right-0"
+        className="absolute"
+        style={{ right: (STATION - SPARK) / 2 }}
         initial={false}
-        animate={{ top: `calc(${pos.depth} * (100% - ${STATION}px))` }}
+        animate={{ top: `calc(${pos.depth} * (100% - ${STATION}px) + ${(STATION - SPARK) / 2}px)` }}
         transition={{ type: 'spring', stiffness: 60, damping: 18 }}
       >
         <motion.div animate={{ scale: [1, 1.18, 1] }} transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}>
-          <Spark color={pos.plane.accent} size={STATION} />
+          <Spark color={pos.plane.accent} size={SPARK} />
         </motion.div>
       </motion.div>
     </nav>
@@ -157,8 +175,7 @@ export function PlaneArrival({ plane, skipped }: { plane: Plane; skipped: number
       initial={{ opacity: 0, y: -8, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.7, delay: 1.6, ease: 'easeOut' }}
-      className="mx-auto mb-8 flex max-w-xl items-center gap-4 rounded-[3px] border px-5 py-3.5 text-left"
-      style={{ borderColor: `${plane.accent}66`, background: `linear-gradient(90deg, ${plane.accent}1f, transparent)` }}
+      className="engraved-panel mx-auto mb-8 flex max-w-xl items-center gap-4 px-5 py-4 text-left"
       role="status"
     >
       <Spark color={plane.accent} size={30} />

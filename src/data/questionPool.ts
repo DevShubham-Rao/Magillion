@@ -1,6 +1,8 @@
 import type { QuestionCategory, QuestionDefinition, ScryfallCard } from '../types/mtg';
 import { faceHasType, getFaces } from '../lib/cardFaces';
+import { addDays, puzzleNumber } from '../lib/dates';
 import { seededRandom, shuffle } from '../lib/random';
+import questionSpread from './questionSpread.json';
 import {
   ACTIVATED_KEYWORDS,
   cardNames,
@@ -35,7 +37,8 @@ export { faceHasActivatedAbility, faceHasKeyword } from './questionFactories';
  * gauntlet mixes card types, keywords, colors, rules text and the rest.
  *
  * To add a prompt, add a row to one of the tables below (or call a factory
- * directly). Mark it `status: 'experimental'` to keep it out of the rotation.
+ * directly), then run `npm run data:questions`. Only prompts whose answers run
+ * from well-known staples to forgotten cards, without being endless, are dealt.
  * Ids are stored with each day's results, so never rename one.
  */
 
@@ -630,6 +633,19 @@ const COLOR_PROMPTS: QuestionDefinition[] = [
     shortLabel: 'Five colors',
     hint: 'White, blue, black, red and green, all on one card.',
   }),
+  ...COLORS.flatMap((a, i) =>
+    COLORS.slice(i + 1).map((b) =>
+      colorsQuestion({
+        id: `pair-${colorName(a)}-${colorName(b)}`,
+        accept: (colors) => colors.length === 2 && colors.includes(a) && colors.includes(b),
+        query: `c=${(a + b).toLowerCase()}`,
+        wanted: `exactly ${colorName(a)} and ${colorName(b)}`,
+        prompt: `Name a ${colorName(a)}-${colorName(b)} card.`,
+        shortLabel: `${title(colorName(a))}-${colorName(b)}`,
+        hint: `Exactly two colors, ${colorName(a)} and ${colorName(b)}, counting every face and hybrid symbols.`,
+      }),
+    ),
+  ),
   ...(['Creature', 'Instant', 'Sorcery', 'Enchantment', 'Planeswalker'] as const).flatMap((type) =>
     COLORS.map((c) =>
       colorTypeQuestion({
@@ -771,6 +787,48 @@ const MANA_PROMPTS: QuestionDefinition[] = [
     failReason: (card) => (frontIsLand(card) ? `${card.name} is a land.` : `${card.name} costs ${card.mana_cost || getFaces(card)[0]?.manaCost}.`),
   }),
 ];
+
+/* Color + type + mana value: narrow enough to think about, with staples at one end and draft filler at the other. */
+const CURVE_PROMPTS = (['Creature', 'Instant', 'Sorcery', 'Enchantment'] as const).flatMap((type) =>
+  COLORS.flatMap((c) =>
+    [1, 2, 3, 4, 5, 6].map((mv): QuestionDefinition => {
+      const color = colorName(c);
+      const base = colorTypeQuestion({
+        id: `${color}-${type.toLowerCase()}-mv-${mv}`,
+        color: c,
+        type,
+        prompt: `Name a ${color} ${type} with mana value ${mv}.`,
+        shortLabel: `${title(color)} ${type}, MV ${mv}`,
+        hint: `${title(color)} must be one of its colors, and the card’s mana value is exactly ${mv}.`,
+      });
+      return {
+        ...base,
+        category: 'color',
+        scryfallQueryHint: `${base.scryfallQueryHint} mv=${mv}`,
+        validatorFn: (card) =>
+          (card.cmc ?? 0) === mv
+            ? base.validatorFn(card)
+            : fail('Wrong mana value', `${card.name} has mana value ${card.cmc ?? 0}. The prompt asks for ${mv}.`),
+      };
+    }),
+  ),
+);
+
+const ARTIFACT_CURVE_PROMPTS = [0, 1, 2, 3, 4, 5, 6].map((mv) =>
+  cardQuestion({
+    id: `noncreature-artifact-mv-${mv}`,
+    category: 'mana',
+    query: `t:artifact mv=${mv}`,
+    prompt: `Name a noncreature Artifact with mana value ${mv}.`,
+    shortLabel: `Artifact, MV ${mv}`,
+    hint: 'Mana rocks, equipment, vehicles and relics. Artifact creatures and artifact lands don’t count.',
+    accept: (card) =>
+      (card.cmc ?? 0) === mv &&
+      (findFace(card, (f) => faceHasType(f, 'Artifact') && !faceHasType(f, 'Creature') && !faceHasType(f, 'Land')) ?? false),
+    failTitle: 'Not that relic',
+    failReason: (card) => `${typeSummary(card)}, with mana value ${card.cmc ?? 0}.`,
+  }),
+);
 
 const STAT_PROMPTS: QuestionDefinition[] = [
   statQuestion({
@@ -1041,7 +1099,8 @@ const NAME_PROMPTS: QuestionDefinition[] = [
 
 export const QUESTION_POOL: readonly QuestionDefinition[] = [
   ...CARD_TYPES,
-  ...TYPE_COMBOS,
+  // Every planeswalker is legendary, so that prompt repeats `planeswalker`. Kept so old results still load.
+  ...TYPE_COMBOS.map((q): QuestionDefinition => (q.id === 'legendary-planeswalker' ? { ...q, status: 'experimental' } : q)),
   ...OTHER_SUBTYPE_PROMPTS,
   ...CREATURE_TYPE_PROMPTS,
   ...PLANESWALKER_PROMPTS,
@@ -1052,13 +1111,15 @@ export const QUESTION_POOL: readonly QuestionDefinition[] = [
   ...RULES_TEXT_PROMPTS,
   ...COLOR_PROMPTS,
   ...MANA_PROMPTS,
+  ...CURVE_PROMPTS,
+  ...ARTIFACT_CURVE_PROMPTS,
   ...STAT_PROMPTS,
   ...FORMAT_PROMPTS,
   ...LAYOUT_PROMPTS,
   ...NAME_PROMPTS,
 ];
 
-export const ACTIVE_QUESTIONS = QUESTION_POOL.filter((q) => q.status === 'active');
+export const ACTIVE_QUESTIONS = QUESTION_POOL.filter((q) => q.status === 'active' && q.id in questionSpread);
 
 const BY_ID = new Map(QUESTION_POOL.map((q) => [q.id, q]));
 
@@ -1070,33 +1131,38 @@ export function questionById(id: string): QuestionDefinition | undefined {
 /* Selection                                                                 */
 /* ------------------------------------------------------------------------ */
 
+/** Days a prompt sits out after it's dealt. */
+const REST_DAYS = 6;
+
 /**
  * The same seven prompts, in the same order, for everyone on a UTC day.
  * Each comes from a different category, so one day can't be all creature
- * types or all keywords.
+ * types or all keywords. Every day since launch is dealt in turn, so a prompt
+ * can sit out for a while after it comes up.
  */
 export function selectDailyQuestions(
   dateKey: string,
   count = DAILY_QUESTION_COUNT,
   pool: readonly QuestionDefinition[] = ACTIVE_QUESTIONS,
 ): QuestionDefinition[] {
-  const rng = seededRandom(`magillion:daily:v2:${dateKey}`);
-  const byCategory = new Map<QuestionCategory, QuestionDefinition[]>();
-  for (const q of pool) byCategory.set(q.category, [...(byCategory.get(q.category) ?? []), q]);
-
-  const picked: QuestionDefinition[] = [];
-  for (const category of shuffle([...byCategory.keys()], rng)) {
-    if (picked.length >= count) break;
-    const options = byCategory.get(category) ?? [];
-    const choice = options[Math.floor(rng() * options.length)];
-    if (choice) picked.push(choice);
+  const days: QuestionDefinition[][] = [];
+  for (let ago = puzzleNumber(dateKey) - 1; ago >= 0; ago--) {
+    const rng = seededRandom(`magillion:daily:v3:${addDays(dateKey, -ago)}`);
+    const resting = new Set(days.slice(-REST_DAYS).flat());
+    const picked: QuestionDefinition[] = [];
+    const spare: QuestionDefinition[] = [];
+    const categories = new Set<QuestionCategory>();
+    for (const q of shuffle(pool, rng)) {
+      if (resting.has(q) || categories.has(q.category)) spare.push(q);
+      else {
+        picked.push(q);
+        categories.add(q.category);
+      }
+    }
+    // Too few rested categories: fill from the rest of the pool.
+    days.push([...picked, ...spare].slice(0, count));
   }
-  // Fewer categories than prompts: fill from the rest of the pool.
-  if (picked.length < count) {
-    const taken = new Set(picked.map((q) => q.id));
-    picked.push(...shuffle(pool.filter((q) => !taken.has(q.id)), rng).slice(0, count - picked.length));
-  }
-  return picked;
+  return days.at(-1) ?? [];
 }
 
 /** How many prompts the pool holds per category, for the docs and tests. */

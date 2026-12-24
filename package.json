@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "test": "vitest run",
-    "data:metagame": "node scripts/build-metagame.ts"
+    "data:metagame": "node scripts/build-metagame.ts",
+    "data:questions": "node scripts/audit-questions.ts"
   },
   "dependencies": {
     "framer-motion": "^14.14.0",

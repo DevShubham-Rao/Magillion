@@ -81,9 +81,7 @@ export function AnswerInput({ disabled, busy, resetKey, rejectionKey, onSubmit, 
           Lock in
         </button>
       </div>
-      <p className="mt-2 text-xs text-ash">
-        Partial names are finished as the most-played card that fits. Typos are corrected.
-      </p>
+      <p className="art-text mt-2 text-xs text-parchment/80">Small typos are fine, and most of the name is enough.</p>
     </form>
   );
 }
