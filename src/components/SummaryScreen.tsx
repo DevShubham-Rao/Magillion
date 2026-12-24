@@ -22,13 +22,20 @@ const STATUS_LABEL: Record<AnswerRecord['status'], string> = {
   'out-of-attempts': 'Out of attempts',
 };
 
-function AnswerTile({ answer, question, index }: { answer: AnswerRecord; question?: QuestionDefinition; index: number }) {
+interface AnswerTileProps {
+  answer: AnswerRecord;
+  question?: QuestionDefinition;
+  index: number;
+  numeral?: string;
+}
+
+export function AnswerTile({ answer, question, index, numeral = toNumeral(index + 1) }: AnswerTileProps) {
   const tier = answer.tierId ? tierById(answer.tierId) : null;
   return (
     <motion.li
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, delay: 0.25 + index * 0.08 }}
+      transition={{ duration: 0.45, delay: 0.25 + Math.min(index, 12) * 0.08 }}
       className="flex w-[calc(50%-0.5rem)] flex-col text-left sm:w-40"
     >
       <div className="relative rounded-[10px] p-[4px]" style={{ boxShadow: tier && tier.order >= 3 ? tier.glow : undefined }}>
@@ -55,7 +62,7 @@ function AnswerTile({ answer, question, index }: { answer: AnswerRecord; questio
       <div className="mt-2 flex items-center gap-2">
         {tier && <RarityGem tier={tier} size={18} />}
         <span className="tabular font-display text-base font-bold text-parchment">{answer.points.toLocaleString('en-US')}</span>
-        <span className="ml-auto font-display text-xs text-ash">{toNumeral(index + 1)}</span>
+        <span className="ml-auto font-display text-xs text-ash">{numeral}</span>
       </div>
       <p className="truncate text-sm font-semibold text-parchment/90" title={answer.card?.name}>
         {answer.card?.name ?? 'No card named'}
@@ -73,6 +80,8 @@ interface SummaryScreenProps {
   progress: PlayerProgress;
   streak: number;
   newDayAvailable: boolean;
+  /** A past day, which offers other days instead of a countdown. */
+  past: boolean;
   onStartNewDay: () => void;
 }
 
@@ -83,13 +92,14 @@ export function SummaryScreen({
   progress,
   streak,
   newDayAvailable,
+  past,
   onStartNewDay,
 }: SummaryScreenProps) {
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const { msRemaining } = useCountdown();
   const total = answers.reduce((sum, a) => sum + a.points, 0);
-  const url = typeof window !== 'undefined' ? window.location.origin : '';
-  const shareText = buildDailyShareText({ puzzleNumber, answers, streak, url });
+  const url = `${window.location.origin}${past ? `/#${dateKey}` : ''}`;
+  const shareText = buildDailyShareText({ puzzleNumber, answers, streak: past ? 0 : streak, url });
   const { plane, index, next } = planarPosition(total);
   const stayedHome = index === 0;
 
@@ -172,7 +182,16 @@ export function SummaryScreen({
       </dl>
 
       <div className="mt-8" role="timer" aria-live="off">
-        {newDayAvailable ? (
+        {past ? (
+          <div className="flex flex-wrap justify-center gap-3">
+            <a className="btn-gold" href="#past">
+              Pick another day
+            </a>
+            <a className="btn-ghost" href="#">
+              Go to today
+            </a>
+          </div>
+        ) : newDayAvailable ? (
           <button type="button" className="btn-gold" onClick={onStartNewDay}>
             Begin today’s Planeswalk
           </button>

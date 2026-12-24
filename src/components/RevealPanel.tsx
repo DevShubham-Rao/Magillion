@@ -16,13 +16,13 @@ import type { Plane } from '../data/planes';
 interface RevealPanelProps {
   reveal: RevealState;
   roundLabel: string;
-  isLastRound: boolean;
+  nextLabel: string;
   /** The plane this answer walked you to, if it reached a new one. */
   arrival?: { plane: Plane; skipped: number } | null;
   onNext: () => void;
 }
 
-export function RevealPanel({ reveal, roundLabel, isLastRound, arrival, onNext }: RevealPanelProps) {
+export function RevealPanel({ reveal, roundLabel, nextLabel, arrival, onNext }: RevealPanelProps) {
   const { card, score, question, answer } = reveal;
   const { tier } = score;
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -34,7 +34,7 @@ export function RevealPanel({ reveal, roundLabel, isLastRound, arrival, onNext }
   }, []);
 
   const notes = [...reveal.notes, ...score.notes].filter((n): n is string => Boolean(n));
-  const nextLabel = isLastRound ? 'See where you walked' : 'Next pack';
+
   const prismatic = tier.id === 'serialized';
 
   return (

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_QUESTIONS, DAILY_QUESTION_COUNT, QUESTION_POOL, questionById, selectDailyQuestions } from './questionPool';
+import { ACTIVE_QUESTIONS, DAILY_QUESTION_COUNT, QUESTION_POOL, endlessOrder, questionById, selectDailyQuestions } from './questionPool';
 import questionSpread from './questionSpread.json';
 import { isWellSpread, summarizeSpread } from './questionSpread';
 import { addDays } from '../lib/dates';
+import { seededRandom } from '../lib/random';
 import { makeCard } from '../test/fixtures';
 import { checkCardEligibility } from '../services/cardEligibility';
 import { sanitizeInput } from '../services/scryfallService';
@@ -45,7 +46,7 @@ describe('daily selection', () => {
   });
 
   it('ships a large pool with unique ids, keeping the original prompt ids', () => {
-    expect(ACTIVE_QUESTIONS.length).toBeGreaterThan(150);
+    expect(ACTIVE_QUESTIONS.length).toBeGreaterThan(250);
     const ids = QUESTION_POOL.map((x) => x.id);
     expect(new Set(ids).size).toBe(ids.length);
     const originals = ['planeswalker', 'legendary-creature', 'commander-legal', 'enchantment', 'artifact', 'instant', 'sorcery'];
@@ -58,11 +59,20 @@ describe('daily selection', () => {
       expect(questionById(id)?.status, id).toBe('active');
       expect(isWellSpread(spread), id).toBe(true);
     }
-    const ladder = [60, 200, 300, 400, 500, 600, 700, 800, 900];
-    const rares = [980, 990, 1000, 1000, 1000];
-    expect(isWellSpread(summarizeSpread([...ladder, ...rares]))).toBe(true);
-    expect(isWellSpread(summarizeSpread([...ladder.slice(1), ...rares]))).toBe(false);
-    expect(isWellSpread(summarizeSpread(ladder))).toBe(false);
+    const known = [120, 200, 250, 300, 350, 400, 430, 450];
+    const rares = [980, 990, 1000];
+    expect(isWellSpread(summarizeSpread([...known, 700, ...rares]))).toBe(true);
+    // One staple and little else that anyone knows, like Nymph.
+    expect(isWellSpread(summarizeSpread([111, 290, 440, 600, 700, 800, 900, 950, ...rares]))).toBe(false);
+    expect(isWellSpread(summarizeSpread(known))).toBe(false);
+  });
+
+  it('never deals types and ability words most players don’t know', () => {
+    const dealt = new Set(ACTIVE_QUESTIONS.map((x) => x.id));
+    for (const id of ['nymph', 'construct', 'ability-battalion', 'ability-channel', 'red-enchantment-mv-4']) {
+      expect(questionById(id), id).toBeDefined();
+      expect(dealt.has(id), id).toBe(false);
+    }
   });
 
   it('gives every prompt a hint and a self-contained Scryfall query', () => {
@@ -72,7 +82,9 @@ describe('daily selection', () => {
       const closes = (x.scryfallQueryHint.match(/\)/g) ?? []).length;
       expect(opens, x.id).toBe(closes);
       // A top-level "or" would break when the query is combined with other filters.
-      expect(/ or /.test(x.scryfallQueryHint.replace(/\([^)]*\)/g, '')), x.id).toBe(false);
+      let outside = x.scryfallQueryHint;
+      while (/\([^()]*\)/.test(outside)) outside = outside.replace(/\([^()]*\)/g, '');
+      expect(/ or /.test(outside), x.id).toBe(false);
     }
   });
 });
@@ -98,6 +110,93 @@ describe('keyword detection', () => {
   it('counts Changelings as every creature type', () => {
     expect(q('sliver').validatorFn(card('Changeling (This card is every creature type.)', 'Creature — Shapeshifter')).ok).toBe(true);
     expect(q('sliver').validatorFn(card('Flying', 'Creature — Bird')).ok).toBe(false);
+  });
+});
+
+it('keeps name patterns short enough for Scryfall, which ignores long ones', () => {
+  for (const x of QUESTION_POOL) {
+    for (const pattern of x.scryfallQueryHint.match(/name:\/.*?\/(?=[ )]|$)/g) ?? []) {
+      expect(pattern.split('|').length, x.id).toBeLessThanOrEqual(19);
+    }
+  }
+});
+
+describe('endless order', () => {
+  it('deals every prompt once except the skipped ones, with varied categories', () => {
+    const skip = selectDailyQuestions('2026-12-24');
+    const order = endlessOrder(skip, seededRandom('endless'));
+    expect(new Set(order).size).toBe(ACTIVE_QUESTIONS.length - skip.length);
+    expect(order).toHaveLength(ACTIVE_QUESTIONS.length - skip.length);
+    expect(order.some((x) => skip.includes(x))).toBe(false);
+    for (let i = 1; i < 60; i++) expect(order[i]?.category, String(i)).not.toBe(order[i - 1]?.category);
+  });
+});
+
+describe('idea prompts', () => {
+  const ok = (id: string, card: Parameters<typeof makeCard>[0]) => q(id).validatorFn(makeCard(card)).ok;
+
+  it('reads what a card does', () => {
+    expect(ok('does-three-damage', { name: 'Bolt', oracle_text: 'Bolt deals 3 damage to any target.' })).toBe(true);
+    expect(ok('does-three-damage', { name: 'Bolt', oracle_text: 'Bolt deals 13 damage to any target.' })).toBe(false);
+    expect(ok('does-tutor', { name: 'Tutor', oracle_text: 'Search your library for a card, put that card into your hand, then shuffle.' })).toBe(true);
+    expect(ok('does-tutor', { name: 'Tutor', oracle_text: 'Search your library for a creature card, reveal it, then shuffle.' })).toBe(false);
+    expect(ok('does-sac-outlet', { name: 'Seer', oracle_text: 'Sacrifice a creature: Scry 1.' })).toBe(true);
+    expect(ok('does-sac-outlet', { name: 'Fanatic', oracle_text: 'Sacrifice this creature: It deals 1 damage to any target.' })).toBe(false);
+    expect(ok('does-cost-less', { name: 'Medallion', oracle_text: 'Red spells you cast cost {1} less to cast.' })).toBe(true);
+    expect(ok('does-cost-less', { name: 'Self', oracle_text: 'This spell costs {1} less to cast for each creature you control.' })).toBe(false);
+    expect(ok('token-goblin', { name: 'Krenko', oracle_text: 'Create two 1/1 red Goblin creature tokens.' })).toBe(true);
+    expect(ok('token-zombie', { name: 'Krenko', oracle_text: 'Create two 1/1 red Goblin creature tokens.' })).toBe(false);
+  });
+
+  it('takes famous cards that word the same thing differently', () => {
+    const right: Array<[id: string, name: string, type: string, text: string]> = [
+      ['does-bounce-creature', 'Cyclonic Rift', 'Instant', 'Return target nonland permanent you don’t control to its owner’s hand.'],
+      ['does-destroy-artifact', 'Beast Within', 'Instant', 'Destroy target permanent. Its controller creates a 3/3 green Beast creature token.'],
+      ['does-destroy-land', 'Acidic Slime', 'Creature — Ooze', 'When this creature enters, destroy target artifact, enchantment, or land.'],
+      ['does-destroy-land', 'Boil', 'Instant', 'Destroy all Islands.'],
+      ['does-group-draw', 'Howling Mine', 'Artifact', 'At the beginning of each player’s draw step, if this artifact is untapped, that player draws an additional card.'],
+      ['does-make-discard', 'Syphon Mind', 'Sorcery', 'Each other player discards a card. You draw a card for each card discarded this way.'],
+      ['does-untap-lands', 'Arbor Elf', 'Creature — Elf Druid', '{T}: Untap target Forest.'],
+      ['does-damage-sweep', 'Fiery Cannonade', 'Instant', 'Fiery Cannonade deals 2 damage to each non-Pirate creature.'],
+      ['does-cast-from-graveyard', 'Snapcaster Mage', 'Creature — Human Wizard', 'Flash\nWhen this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn.'],
+      ['job-mana-creature', 'Bloom Tender', 'Creature — Elf Druid', '{T}: For each color among permanents you control, add one mana of that color.'],
+      ['job-mana-rock', 'Nyx Lotus', 'Legendary Artifact', 'Nyx Lotus enters tapped.\n{T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color.'],
+      ['job-rainbow-land', 'Nykthos, Shrine to Nyx', 'Legendary Land', '{T}: Add {C}.\n{2}, {T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color.'],
+      ['job-team-creature', 'Lord of Atlantis', 'Creature — Merfolk', 'Other Merfolk get +1/+1 and have islandwalk.'],
+      ['name-has-walker', 'Teferi’s Protection', 'Instant', ''],
+      ['name-has-weapon', 'Loxodon Warhammer', 'Artifact — Equipment', ''],
+      ['name-has-dragon', 'Dragonlord Ojutai', 'Legendary Creature — Elder Dragon', ''],
+    ];
+    for (const [id, name, type_line, oracle_text] of right) expect(ok(id, { name, type_line, oracle_text }), `${id}: ${name}`).toBe(true);
+
+    const wrong: typeof right = [
+      ['does-destroy-land', 'Maelstrom Pulse', 'Sorcery', 'Destroy target nonland permanent.'],
+      ['does-untap-lands', 'Winter Orb', 'Artifact', 'Players can’t untap more than one land during their untap steps.'],
+      ['does-make-discard', 'Waste Not', 'Enchantment', 'Whenever an opponent discards a creature card, create a 2/2 black Zombie creature token.'],
+      ['does-bounce-creature', 'Regrowth', 'Sorcery', 'Return target card from your graveyard to your hand.'],
+      ['job-team-creature', 'Giant', 'Creature — Giant', 'Whenever this creature attacks, it gets +2/+0 until end of turn.'],
+    ];
+    for (const [id, name, type_line, oracle_text] of wrong) expect(ok(id, { name, type_line, oracle_text }), `${id}: ${name}`).toBe(false);
+  });
+
+  it('knows a tapped land from a shock land', () => {
+    expect(ok('job-tapped-land', { name: 'Bog', type_line: 'Land', oracle_text: 'This land enters tapped.\n{T}: Add {B}.' })).toBe(true);
+    const shock = 'As this land enters, you may pay 2 life. If you don’t, it enters tapped.';
+    expect(ok('job-tapped-land', { name: 'Grave', type_line: 'Land — Island Swamp', oracle_text: shock })).toBe(false);
+    expect(ok('job-tapped-land', { name: 'Check', type_line: 'Land', oracle_text: 'This land enters tapped unless you control a Swamp.' })).toBe(false);
+  });
+
+  it('checks legends by exact colors and names by whole words', () => {
+    const legend = { name: 'Aurelia', type_line: 'Legendary Creature — Angel', colors: ['R', 'W'] };
+    expect(ok('legend-boros', legend)).toBe(true);
+    expect(ok('legend-mono-red', legend)).toBe(false);
+    expect(ok('legend-boros', { ...legend, type_line: 'Creature — Angel' })).toBe(false);
+    expect(ok('name-has-sword', { name: 'Swords to Plowshares' })).toBe(true);
+    expect(ok('name-has-sword', { name: 'Goblin Swordsmith' })).toBe(true);
+    expect(ok('name-has-elf', { name: 'Self-Assembler' })).toBe(false);
+    expect(ok('name-has-elf', { name: 'Llanowar Elves' })).toBe(true);
+    expect(ok('name-short', { name: 'Opt' })).toBe(true);
+    expect(ok('name-short', { name: 'Ponder' })).toBe(false);
   });
 });
 

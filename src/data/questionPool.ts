@@ -2,6 +2,7 @@ import type { QuestionCategory, QuestionDefinition, ScryfallCard } from '../type
 import { faceHasType, getFaces } from '../lib/cardFaces';
 import { addDays, puzzleNumber } from '../lib/dates';
 import { seededRandom, shuffle } from '../lib/random';
+import { IDEA_PROMPTS } from './ideaPrompts';
 import questionSpread from './questionSpread.json';
 import {
   ACTIVATED_KEYWORDS,
@@ -386,6 +387,8 @@ const ABILITY_WORDS = [
 
 const ABILITY_WORD_PROMPTS = ABILITY_WORDS.map((word) =>
   keywordQuestion({
+    // Few players know a card by its ability word. Landfall is the exception.
+    status: word === 'Landfall' ? 'active' : 'experimental',
     id: `ability-${slug(word)}`,
     keyword: word,
     category: 'mechanic',
@@ -803,7 +806,8 @@ const CURVE_PROMPTS = (['Creature', 'Instant', 'Sorcery', 'Enchantment'] as cons
       });
       return {
         ...base,
-        category: 'color',
+        // Enchantments and sorceries all feel alike here, and past two or three mana nobody remembers the number.
+        status: (type === 'Creature' && mv <= 2) || (type === 'Instant' && mv <= 3) ? 'active' : 'experimental',
         scryfallQueryHint: `${base.scryfallQueryHint} mv=${mv}`,
         validatorFn: (card) =>
           (card.cmc ?? 0) === mv
@@ -816,6 +820,7 @@ const CURVE_PROMPTS = (['Creature', 'Instant', 'Sorcery', 'Enchantment'] as cons
 
 const ARTIFACT_CURVE_PROMPTS = [0, 1, 2, 3, 4, 5, 6].map((mv) =>
   cardQuestion({
+    status: mv <= 3 ? 'active' : 'experimental',
     id: `noncreature-artifact-mv-${mv}`,
     category: 'mana',
     query: `t:artifact mv=${mv}`,
@@ -1097,10 +1102,24 @@ const NAME_PROMPTS: QuestionDefinition[] = [
 /* The pool                                                                  */
 /* ------------------------------------------------------------------------ */
 
-export const QUESTION_POOL: readonly QuestionDefinition[] = [
+/**
+ * Never dealt, though they have enough known answers: most players couldn't
+ * say which cards qualify without looking. Kept so old results still load.
+ */
+const RETIRED = new Set(
+  `legendary-planeswalker noncreature-artifact kindred lesson class arcane world-enchantment
+  construct myr shapeshifter nightmare nymph monk golem cleric rogue shaman druid horror beast insect avatar phyrexian kor plant
+  lizard mutant robot serpent berserker barbarian homunculus thrull
+  creature-shroud creature-flanking creature-shadow creature-exalted creature-wither creature-skulk creature-bushido creature-banding
+  keyword-multikicker keyword-cumulative-upkeep keyword-replicate keyword-evoke keyword-gift keyword-warp keyword-station
+  keyword-offspring keyword-affinity keyword-craft keyword-emerge keyword-bestow keyword-foretell keyword-escape
+  spacecraft creature-changeling
+  text-amass text-phase-out text-investigate text-connive text-adapt text-populate text-life-total text-tap-target`.split(/\s+/),
+);
+
+const ALL_PROMPTS: readonly QuestionDefinition[] = [
   ...CARD_TYPES,
-  // Every planeswalker is legendary, so that prompt repeats `planeswalker`. Kept so old results still load.
-  ...TYPE_COMBOS.map((q): QuestionDefinition => (q.id === 'legendary-planeswalker' ? { ...q, status: 'experimental' } : q)),
+  ...TYPE_COMBOS,
   ...OTHER_SUBTYPE_PROMPTS,
   ...CREATURE_TYPE_PROMPTS,
   ...PLANESWALKER_PROMPTS,
@@ -1117,7 +1136,12 @@ export const QUESTION_POOL: readonly QuestionDefinition[] = [
   ...FORMAT_PROMPTS,
   ...LAYOUT_PROMPTS,
   ...NAME_PROMPTS,
+  ...IDEA_PROMPTS,
 ];
+
+export const QUESTION_POOL: readonly QuestionDefinition[] = ALL_PROMPTS.map((q) =>
+  RETIRED.has(q.id) ? { ...q, status: 'experimental' } : q,
+);
 
 export const ACTIVE_QUESTIONS = QUESTION_POOL.filter((q) => q.status === 'active' && q.id in questionSpread);
 
@@ -1163,6 +1187,23 @@ export function selectDailyQuestions(
     days.push([...picked, ...spare].slice(0, count));
   }
   return days.at(-1) ?? [];
+}
+
+/**
+ * Every prompt once, in a random order, for one endless run. Each stretch goes
+ * through all the categories before any repeats, so the packs stay varied.
+ */
+export function endlessOrder(skip: readonly QuestionDefinition[] = [], rng: () => number = Math.random): QuestionDefinition[] {
+  let left = shuffle(ACTIVE_QUESTIONS.filter((q) => !skip.includes(q)), rng);
+  const order: QuestionDefinition[] = [];
+  while (left.length > 0) {
+    const seen = new Set<QuestionCategory>();
+    const stretch = left.filter((q) => !seen.has(q.category) && seen.add(q.category));
+    if (stretch.length > 1 && stretch[0]?.category === order.at(-1)?.category) stretch.push(...stretch.splice(0, 1));
+    order.push(...stretch);
+    left = left.filter((q) => !stretch.includes(q));
+  }
+  return order;
 }
 
 /** How many prompts the pool holds per category, for the docs and tests. */

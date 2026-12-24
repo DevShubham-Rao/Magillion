@@ -39,6 +39,16 @@ Everyone gets the same seven prompts on a UTC day, each from a different categor
 
 Each plane has a painting behind it, taken from a real card and loaded from Scryfall. `data/planes.ts` holds the card and artist, and the game credits them wherever the art appears.
 
+### Past days
+
+**Past days** lists every Planeswalk since launch; open one to play it, or to see your results if you finished it. A day started after it passed is marked `late` and never changes the streak. Unplayed days are dealt from the current pool, so changing the prompts changes them too. Results are kept for a year.
+
+### Endless
+
+**Endless** deals pack after pack, with the same clock, attempts and scoring, until you've missed or passed three (`ENDLESS_LIVES`). Every prompt comes up at most once per run, today's seven are left out, and each card works once per run. The run is saved as you play, along with your best score and most packs.
+
+The URL hash says where you are: nothing for today, `#past`, `#endless`, or a date like `#2026-12-01`.
+
 ### Test tools
 
 In dev builds, or on any URL with `?test`, a **Test tools** button (the flask icon) sits in the header. **Skip to the next day** moves "today" forward a day so you can play a fresh Planeswalk without waiting for midnight. While a test day is active, progress is saved under a separate localStorage key (`magillion.progress.test.v1`), so your real results and streak stay untouched. **Back to the real date** returns to them; **Wipe test results and replay** clears the test saves. The panel also lists the day's prompts.
@@ -116,7 +126,7 @@ Event pages older than two days are cached in `.cache/mtgo/` (git-ignored, and k
 src/
   types/mtg.ts              Scryfall shapes, QuestionDefinition, RarityTier, ScoreResult,
                             FormatPopularityProvider, AggregationStrategy
-  types/game.ts             Answers, daily records, persisted player progress
+  types/game.ts             Answers, daily records, endless runs, persisted player progress
   types/metagame.ts         Shape of the 60-card snapshot (shared with the builder)
   services/
     scryfallService.ts      Per-endpoint rate limits, 429 lockout, TTL cache, name catalog
@@ -128,14 +138,16 @@ src/
     audioCues.ts            Procedural Web Audio cues per tier
     share.ts                Spoiler-free share text
   data/
-    questionPool.ts         Prompts in tables, seeded daily selector (7 categories a day)
+    questionPool.ts         Prompts in tables, seeded daily selector (7 categories a day), endless order
+    ideaPrompts.ts          Prompts about what a card does, makes or is called, and legends
     questionSpread.ts       What makes a prompt worth dealing; questionSpread.json lists those that are
     questionFactories.ts    Validator builders: types, keywords, subtypes, colors, text, mana, names
     planes.ts               The ten planes of the Planeswalk and where your total puts you
     rarityTiers.ts          Tier thresholds and visual tokens
-    gameRules.ts            Round length, attempts, speed bonus
+    gameRules.ts            Round length, attempts, speed bonus, endless lives
   lib/fuzzy.ts              Typo-tolerant name matching
-  hooks/useGame.ts          Round clock, attempts and the daily state machine
+  hooks/useGame.ts          Round clock, attempts and the state machine for daily and endless games
+  hooks/usePlace.ts         Which game is open, from the URL hash
   components/               Landing, planar path and sky, foil card, reveal, play breakdown, round timer,
                             answer field, summary, test tools, SVG art
 scripts/
@@ -146,7 +158,9 @@ scripts/
 
 ### Adding a prompt
 
-Only prompts with both famous and forgotten answers are dealt. After changing prompts, run `npm run data:questions` (about a minute and a half; it needs the card file `npm run data:metagame` caches). It tests every prompt against every real card and keeps those whose most-played answer scores 115 or less, with at least five answers at 976 or more, at least eight between, and no more than 800 in all. Add `-- --verbose` to see every prompt's numbers.
+Only prompts with enough well-known answers and a few forgotten ones are dealt. After changing prompts, run `npm run data:questions` (about a minute; it needs the card file `npm run data:metagame` caches). It tests every prompt against every real card and keeps those with an answer worth 218 or less, at least four at 300 or less, eight at 450 or less, three at 976 or more, and no more than 800 in all. Add `-- --verbose` to see every prompt's numbers.
+
+Numbers can't tell whether players know which cards qualify (plenty of Constructs are famous, but who knows they're Constructs?), so the `RETIRED` list in `questionPool.ts` keeps those prompts out by hand.
 
 Most prompts are one row in a table in `data/questionPool.ts`: add a creature type to `CREATURE_TYPES`, a keyword to `CARD_KEYWORDS`, a phrase to `TEXT_PROMPTS`, and so on. For something new, use a factory from `data/questionFactories.ts` (`typeQuestion`, `faceTypesQuestion`, `keywordQuestion`, `keywordCreatureQuestion`, `subtypeQuestion`, `textQuestion`, `colorsQuestion`, `colorTypeQuestion`, `statQuestion`, `cardQuestion`) or write a `validatorFn` by hand.
 

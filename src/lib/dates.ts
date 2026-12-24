@@ -63,6 +63,12 @@ export function puzzleNumber(dateKey: string): number {
   return Math.max(1, daysBetween(LAUNCH_DATE_KEY, dateKey) + 1);
 }
 
+/** Every day before today, newest first. */
+export function pastDays(todayKey: string = utcDateKey()): string[] {
+  const count = Math.max(0, daysBetween(LAUNCH_DATE_KEY, todayKey));
+  return Array.from({ length: count }, (_, i) => addDays(todayKey, -1 - i));
+}
+
 export function msUntilNextUtcMidnight(now: Date = new Date()): number {
   const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   return next - now.getTime();

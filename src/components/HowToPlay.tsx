@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { RARITY_TIERS } from '../data/rarityTiers';
 import { RarityGem } from './art/RarityGem';
 import { FiligreeDivider, FiligreeFrame } from './art/Filigree';
-import { MAX_ATTEMPTS, MAX_SPEED_BONUS, ROUND_SECONDS } from '../data/gameRules';
+import { ENDLESS_LIVES, MAX_ATTEMPTS, MAX_SPEED_BONUS, ROUND_SECONDS } from '../data/gameRules';
 import { DAILY_QUESTION_COUNT } from '../data/questionPool';
 import { PLANES } from '../data/planes';
 import { ArtCredit } from './Planeswalk';
@@ -89,6 +89,10 @@ export function HowToPlay({ open, onClose }: { open: boolean; onClose: () => voi
                 Every point carries your spark farther on the day’s Planeswalk, from Dominaria out toward the Blind
                 Eternities. Everyone gets the same {DAILY_QUESTION_COUNT} prompts each day, each card answers once, and a new
                 Planeswalk opens at midnight UTC.
+              </li>
+              <li>
+                Missed a day? Play it from Past days. It won't change your streak. Endless keeps dealing packs until you've
+                missed or passed {ENDLESS_LIVES}, and saves your best run.
               </li>
             </ol>
 

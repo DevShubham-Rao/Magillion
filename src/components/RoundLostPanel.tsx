@@ -10,12 +10,14 @@ import { MAX_ATTEMPTS } from '../data/gameRules';
 interface RoundLostPanelProps {
   loss: RoundLoss;
   roundLabel: string;
-  isLastRound: boolean;
+  nextLabel: string;
+  /** What the miss cost, as the end of "This round…". */
+  cost: string;
   onNext: () => void;
 }
 
 /** A round that ran out of time or attempts. Scores 0 and moves on. */
-export function RoundLostPanel({ loss, roundLabel, isLastRound, onNext }: RoundLostPanelProps) {
+export function RoundLostPanel({ loss, roundLabel, nextLabel, cost, onNext }: RoundLostPanelProps) {
   const nextRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     nextRef.current?.focus({ preventScroll: true });
@@ -23,7 +25,7 @@ export function RoundLostPanel({ loss, roundLabel, isLastRound, onNext }: RoundL
 
   const timeout = loss.reason === 'timeout';
   const Icon = timeout ? Hourglass : ShieldX;
-  const nextLabel = isLastRound ? 'See where you walked' : 'Next pack';
+
 
   return (
     <section aria-labelledby="lost-title" className="mx-auto w-full max-w-2xl">
@@ -46,8 +48,8 @@ export function RoundLostPanel({ loss, roundLabel, isLastRound, onNext }: RoundL
           {timeout ? 'The sands ran out' : 'Out of attempts'}
         </h2>
         <p className="mt-2 font-flavor text-lg italic text-parchment/70">
-          {timeout ? 'No card was locked in before the clock emptied.' : `${MAX_ATTEMPTS} answers missed the mark.`} This round
-          scores 0.
+          {timeout ? 'No card was locked in before the clock emptied.' : `${MAX_ATTEMPTS} answers missed the mark.`} This round{' '}
+          {cost}.
         </p>
 
         {loss.lastRejection && (

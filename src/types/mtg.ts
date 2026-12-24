@@ -193,7 +193,11 @@ export type QuestionCategory =
   | 'mana'
   | 'text'
   | 'layout'
-  | 'name';
+  | 'name'
+  | 'effect'
+  | 'job'
+  | 'token'
+  | 'legend';
 
 /** `active` questions rotate into gauntlets; `experimental` ones are opt-in. */
 export type QuestionStatus = 'active' | 'experimental';

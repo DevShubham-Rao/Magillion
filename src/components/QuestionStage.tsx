@@ -49,7 +49,7 @@ export function QuestionStage({ game, question, roundLabel }: QuestionStageProps
   return (
     <div className="mx-auto w-full max-w-3xl">
       <RoundTimer msRemaining={game.msRemaining} totalMs={ROUND_SECONDS * 1000} running={!game.busy} spinning={game.busy} />
-      <Progress game={game} roundLabel={roundLabel} />
+      {!game.endless && <Progress game={game} roundLabel={roundLabel} />}
 
       <QuestionTablet question={question} />
 
@@ -72,7 +72,7 @@ export function QuestionStage({ game, question, roundLabel }: QuestionStageProps
         <div className="flex flex-col gap-1.5">
           <AttemptPips left={game.attemptsLeft} />
           <p className="art-text text-sm text-parchment/85">
-            Planeswalk total{' '}
+            {game.endless ? 'Run total' : 'Planeswalk total'}{' '}
             <span className="tabular ml-1 font-display text-lg font-semibold text-gold-pale">
               {game.totalScore.toLocaleString('en-US')}
             </span>
@@ -81,7 +81,7 @@ export function QuestionStage({ game, question, roundLabel }: QuestionStageProps
         <div className="flex items-center gap-2">
           <button type="button" className="btn-ghost" onClick={onPass} disabled={game.busy} aria-live="polite">
             <SkipForward size={15} aria-hidden="true" />
-            {confirmPass ? 'Pass for 0 points?' : 'Pass on this pack'}
+            {!confirmPass ? 'Pass on this pack' : game.endless ? 'Pass and lose a life?' : 'Pass for 0 points?'}
           </button>
         </div>
       </div>

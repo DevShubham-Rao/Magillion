@@ -53,6 +53,23 @@ export interface DailyRecord {
   completedAt: string | null;
   totalScore: number;
   roundState?: RoundState | null;
+  /** Started after its day had passed, so it can't touch the streak. */
+  late?: boolean;
+}
+
+/** One endless run: packs until the lives are gone. */
+export interface EndlessRun {
+  /** The whole deal, in order. */
+  questionIds: string[];
+  answers: AnswerRecord[];
+  roundState: RoundState | null;
+}
+
+export interface EndlessProgress {
+  run: EndlessRun | null;
+  bestScore: number;
+  /** Most packs answered in one run. */
+  bestPacks: number;
 }
 
 export interface PlayerStats {
@@ -77,6 +94,7 @@ export interface PlayerSettings {
 export interface PlayerProgress {
   version: 1;
   daily: Record<string, DailyRecord>;
+  endless: EndlessProgress;
   stats: PlayerStats;
   settings: PlayerSettings;
 }

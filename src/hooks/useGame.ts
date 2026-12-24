@@ -10,17 +10,30 @@ import type {
   RoundState,
 } from '../types/game';
 import type { QuestionDefinition, ScryfallCard } from '../types/mtg';
-import { questionById, selectDailyQuestions } from '../data/questionPool';
+import { PLANES, planarPosition, type Plane } from '../data/planes';
+import { endlessOrder, questionById, selectDailyQuestions } from '../data/questionPool';
 import { MAX_ATTEMPTS, ROUND_SECONDS, speedBonus } from '../data/gameRules';
 import { scryfall, ScryfallRequestError } from '../services/scryfallService';
 import { createDefaultScoringEngine, estimateObscurity } from '../services/scoringEngine';
 import { loadMetagame, peekMetagame } from '../services/metagame';
 import { resolveAnswer } from '../services/answerResolver';
-import { getProgressStore, recordDailyAnswer, setDailyRoundState } from '../services/progressStore';
+import {
+  endlessOver,
+  getProgressStore,
+  recordDailyAnswer,
+  recordEndlessAnswer,
+  setDailyRoundState,
+  setEndlessRoundState,
+  startEndlessRun,
+} from '../services/progressStore';
 import { audioCues } from '../services/audioCues';
 import { displayManaCost, displayTypeLine, getImageUris, getOracleId } from '../lib/cardFaces';
 import { puzzleNumber, utcDateKey } from '../lib/dates';
+import type { Place } from './usePlace';
 import { useProgress } from './useProgress';
+
+/** Leaves out today's prompts, so a run can't spoil the daily walk. */
+const dealEndless = () => endlessOrder(selectDailyQuestions(utcDateKey()));
 
 const engine = createDefaultScoringEngine(scryfall, () => loadMetagame());
 
@@ -59,6 +72,10 @@ function emptyAnswer(round: number, questionId: string, status: AnswerStatus): A
 }
 
 export interface GameController {
+  /** An endless run: no fixed length, and it ends when the lives are gone. */
+  endless: boolean;
+  /** A day played after it passed. */
+  past: boolean;
   dateKey: string;
   puzzleNumber: number;
   questions: QuestionDefinition[];
@@ -67,6 +84,10 @@ export interface GameController {
   currentQuestion: QuestionDefinition | null;
   answers: AnswerRecord[];
   totalScore: number;
+  /** No packs left to play. */
+  complete: boolean;
+  /** The plane behind the screen. */
+  plane: Plane;
   view: GameView;
   busy: boolean;
   reveal: RevealState | null;
@@ -83,15 +104,19 @@ export interface GameController {
   advance: () => void;
   dismissRejection: () => void;
   startNewDay: () => void;
+  startNewRun: () => void;
 }
 
-export function useGame(): GameController {
+/** One game: today's walk, a past day or an endless run. Mount it fresh (by key) for each place. */
+export function useGame(place: Place): GameController {
+  const endless = place === 'endless';
+  const isToday = place === 'today';
   const progress = useProgress();
   const store = getProgressStore();
 
-  const [dateKey, setDateKey] = useState(utcDateKey);
+  const [dateKey, setDateKey] = useState(() => (isToday || endless ? utcDateKey() : place));
   const [liveDateKey, setLiveDateKey] = useState(utcDateKey);
-  const seededQuestions = useMemo(() => selectDailyQuestions(dateKey), [dateKey]);
+  const freshQuestions = useMemo(() => (endless ? dealEndless() : selectDailyQuestions(dateKey)), [endless, dateKey]);
 
   const [reveal, setReveal] = useState<RevealState | null>(null);
   const [loss, setLoss] = useState<RoundLoss | null>(null);
@@ -101,27 +126,26 @@ export function useGame(): GameController {
   const busySinceRef = useRef(0);
   const [now, setNow] = useState(() => Date.now());
 
-  const dailyRecord = progress.daily[dateKey];
+  const run = progress.endless.run;
+  const record = endless ? run : progress.daily[dateKey];
 
-  // A stored gauntlet keeps the prompts it started with, even if the pool changes.
-  const dailyQuestions = useMemo(() => {
-    if (!dailyRecord) return seededQuestions;
-    const stored = dailyRecord.questionIds
-      .map((id) => questionById(id))
-      .filter((q): q is QuestionDefinition => Boolean(q));
-    return stored.length === dailyRecord.questionIds.length ? stored : seededQuestions;
-  }, [dailyRecord, seededQuestions]);
+  // A stored game keeps the prompts it started with, even if the pool changes.
+  const storedIds = record?.questionIds;
+  const questions = useMemo(() => {
+    if (!storedIds) return freshQuestions;
+    const stored = storedIds.map((id) => questionById(id)).filter((q): q is QuestionDefinition => Boolean(q));
+    return stored.length === storedIds.length ? stored : freshQuestions;
+  }, [storedIds, freshQuestions]);
 
-  const questions = dailyQuestions;
   const questionIds = useMemo(() => questions.map((q) => q.id), [questions]);
-  const answers = useMemo(() => dailyRecord?.answers ?? [], [dailyRecord]);
+  const answers = useMemo(() => record?.answers ?? [], [record]);
   const roundIndex = answers.length;
   const roundNumber = roundIndex + 1;
   const currentQuestion = questions[roundIndex] ?? null;
   const totalScore = answers.reduce((sum, a) => sum + a.points, 0);
-  const complete = answers.length >= questions.length;
+  const complete = endless ? Boolean(run && endlessOver(run)) : answers.length >= questions.length;
 
-  const storedRound = dailyRecord?.roundState ?? null;
+  const storedRound = record?.roundState ?? null;
   const activeRound = storedRound && storedRound.round === roundNumber ? storedRound : null;
   const roundRef = useRef(activeRound);
   roundRef.current = activeRound;
@@ -136,6 +160,10 @@ export function useGame(): GameController {
           ? 'question'
           : 'ready';
 
+  // Endless runs visit the planes in turn. A result stays on the plane its pack came from.
+  const packIndex = view === 'question' || view === 'ready' ? roundIndex : roundIndex - 1;
+  const plane = endless ? (PLANES[packIndex % PLANES.length] as Plane) : planarPosition(totalScore).plane;
+
   const msRemaining = activeRound
     ? Math.max(0, activeRound.deadline - (busy ? busySinceRef.current : now))
     : ROUND_SECONDS * 1000;
@@ -148,9 +176,11 @@ export function useGame(): GameController {
   const saveRound = useCallback(
     (round: RoundState | null) => {
       roundRef.current = round;
-      store.update((p) => setDailyRoundState(p, dateKey, questionIds, round));
+      store.update((p) =>
+        endless ? setEndlessRoundState(p, questionIds, round) : setDailyRoundState(p, dateKey, questionIds, round),
+      );
     },
-    [store, dateKey, questionIds],
+    [store, endless, dateKey, questionIds],
   );
 
   const startRound = useCallback(
@@ -177,9 +207,9 @@ export function useGame(): GameController {
   }, []);
 
   useEffect(() => {
-    const untouched = !dailyRecord || (dailyRecord.answers.length === 0 && !dailyRecord.roundState);
-    if (liveDateKey !== dateKey && !reveal && !loss && untouched) setDateKey(liveDateKey);
-  }, [liveDateKey, dateKey, dailyRecord, reveal, loss]);
+    const untouched = !record || (record.answers.length === 0 && !record.roundState);
+    if (isToday && liveDateKey !== dateKey && !reveal && !loss && untouched) setDateKey(liveDateKey);
+  }, [isToday, liveDateKey, dateKey, record, reveal, loss]);
 
   /* ---------------------------------------------------------------- */
   /* Recording                                                         */
@@ -194,9 +224,11 @@ export function useGame(): GameController {
   const recordAnswer = useCallback(
     (answer: AnswerRecord) => {
       roundRef.current = null;
-      store.update((p) => recordDailyAnswer(p, dateKey, questionIds, answer));
+      store.update((p) =>
+        endless ? recordEndlessAnswer(p, questionIds, answer) : recordDailyAnswer(p, dateKey, questionIds, answer),
+      );
     },
-    [store, dateKey, questionIds],
+    [store, endless, dateKey, questionIds],
   );
 
   const loseRound = useCallback(
@@ -365,7 +397,13 @@ export function useGame(): GameController {
     setRejection(null);
   }, []);
 
+  const startNewRun = useCallback(() => {
+    store.update((p) => startEndlessRun(p, dealEndless().map((q) => q.id)));
+  }, [store]);
+
   return {
+    endless,
+    past: !endless && !isToday,
     dateKey,
     puzzleNumber: puzzleNumber(dateKey),
     questions,
@@ -373,6 +411,8 @@ export function useGame(): GameController {
     currentQuestion,
     answers,
     totalScore,
+    complete,
+    plane,
     view,
     busy,
     reveal,
@@ -380,12 +420,13 @@ export function useGame(): GameController {
     rejection,
     msRemaining,
     attemptsLeft,
-    newDayAvailable: liveDateKey !== dateKey,
+    newDayAvailable: isToday && liveDateKey !== dateKey,
     beginRound,
     submitAnswer,
     pass,
     advance,
     dismissRejection: () => setRejection(null),
     startNewDay,
+    startNewRun,
   };
 }

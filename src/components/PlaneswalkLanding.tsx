@@ -1,7 +1,6 @@
 import { motion } from 'framer-motion';
 import type { GameController } from '../hooks/useGame';
-import { MAX_ATTEMPTS, MAX_SPEED_BONUS, ROUND_SECONDS } from '../data/gameRules';
-import { planarPosition } from '../data/planes';
+import { ENDLESS_LIVES, MAX_ATTEMPTS, MAX_SPEED_BONUS, ROUND_SECONDS } from '../data/gameRules';
 import { formatDateKey } from '../lib/dates';
 import { toNumeral } from './GauntletTrack';
 import { Pack } from './Pack';
@@ -11,13 +10,13 @@ const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'sev
 
 /**
  * A sealed pack waiting to be opened. Before the first round it's the front
- * door to the day's walk. The prompt stays hidden until the pack is open.
+ * door to the day's walk or the endless run. The prompt stays hidden until the pack is open.
  */
 export function PlaneswalkLanding({ game }: { game: GameController }) {
-  const { plane } = planarPosition(game.totalScore);
+  const { plane, endless } = game;
   const count = game.questions.length;
   const countWord = NUMBER_WORDS[count] ?? String(count);
-  const label = `Pack ${toNumeral(game.roundIndex + 1)} of ${toNumeral(count)}`;
+  const label = endless ? `Pack ${game.roundIndex + 1}` : `Pack ${toNumeral(game.roundIndex + 1)} of ${toNumeral(count)}`;
 
   if (game.roundIndex > 0) {
     return (
@@ -40,7 +39,7 @@ export function PlaneswalkLanding({ game }: { game: GameController }) {
     >
       <div>
         <p className="art-text font-flavor text-lg italic text-parchment/90 sm:text-xl">
-          Planeswalk #{game.puzzleNumber}, {formatDateKey(game.dateKey)}
+          {endless ? `${count} packs in a new order every run` : `Planeswalk #${game.puzzleNumber}, ${formatDateKey(game.dateKey)}`}
         </p>
         <motion.h2
           id="landing-title"
@@ -50,23 +49,27 @@ export function PlaneswalkLanding({ game }: { game: GameController }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, ease: 'easeOut' }}
         >
-          The Daily Planeswalk
+          {endless ? 'The Endless Planeswalk' : 'The Daily Planeswalk'}
         </motion.h2>
         <p className="art-text mx-auto mt-6 max-w-[42ch] text-[17px] leading-relaxed text-parchment md:mx-0">
-          {countWord.charAt(0).toUpperCase() + countWord.slice(1)} packs, one prompt in each. Name a card that fits. The less
-          it’s played, the farther it carries your spark across the planes.
+          {endless
+            ? `Keep opening packs until you’ve missed or passed ${NUMBER_WORDS[ENDLESS_LIVES]}. The less your card is played, the more it scores, and each card works once per run.`
+            : `${countWord.charAt(0).toUpperCase() + countWord.slice(1)} packs, one prompt in each. Name a card that fits. The less it’s played, the farther it carries your spark across the planes.`}
         </p>
         <p className="art-text mt-4 text-sm text-parchment/80">
           {ROUND_SECONDS} seconds and {MAX_ATTEMPTS} attempts per pack. Answer fast for up to {MAX_SPEED_BONUS} bonus points.
+          {game.past && ' Past days don’t change your streak.'}
         </p>
       </div>
 
-      <Pack plane={plane} label={label} action="Begin the Planeswalk" onOpened={game.beginRound} />
+      <Pack plane={plane} label={label} action={endless ? 'Start the run' : 'Begin the Planeswalk'} onOpened={game.beginRound} />
 
       {/* Phones see the map here; wider screens have it beside the game. */}
-      <div className="mx-auto h-[480px] w-60 lg:hidden">
-        <PlanarRail total={game.totalScore} />
-      </div>
+      {!endless && (
+        <div className="mx-auto h-[480px] w-60 lg:hidden">
+          <PlanarRail total={game.totalScore} />
+        </div>
+      )}
     </section>
   );
 }

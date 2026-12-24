@@ -1,6 +1,6 @@
 /**
  * Measures every prompt against every real card: how many answers it has, and
- * how they spread from staples to forgotten cards.
+ * how they spread from famous cards to forgotten ones.
  *
  *   npm run data:questions
  *
@@ -38,7 +38,9 @@ if (cards.length < 20_000) throw new Error(`Only ${cards.length} playable cards 
 
 const spread: Record<string, unknown> = {};
 
+const verbose = process.argv.includes('--verbose');
 for (const question of QUESTION_POOL) {
+  if (question.status !== 'active' && !verbose) continue;
   const answers = cards.filter(
     // Changelings answer every creature type, so they'd make every type look varied.
     ({ card }) => !(question.category === 'lore' && card.keywords?.includes('Changeling')) && question.validatorFn(card).ok,
@@ -46,10 +48,10 @@ for (const question of QUESTION_POOL) {
   const summary = summarizeSpread(answers.map((a) => a.points));
   const keep = question.status === 'active' && isWellSpread(summary);
   if (keep) spread[question.id] = summary;
-  if (process.argv.includes('--verbose')) {
+  if (verbose) {
     const byPlay = answers.sort((a, b) => a.points - b.points).map((a) => `${a.card.name} ${a.points}`);
     console.log([keep ? 'KEEP' : 'drop', question.id, question.category, JSON.stringify(summary), byPlay.slice(0, 3).join('; ')].join('\t'));
   }
 }
 writeFileSync(OUT_FILE, `{\n${Object.entries(spread).map(([id, s]) => `  ${JSON.stringify(id)}: ${JSON.stringify(s)}`).join(',\n')}\n}\n`);
-console.log(`${Object.keys(spread).length} of ${QUESTION_POOL.length} prompts have both staples and forgotten cards (${cards.length.toLocaleString('en-US')} cards checked)`);
+console.log(`${Object.keys(spread).length} of ${QUESTION_POOL.length} prompts have both famous and forgotten answers (${cards.length.toLocaleString('en-US')} cards checked)`);

@@ -1,6 +1,7 @@
-import type { AnswerRecord, DailyRecord, PlayerProgress, PlayerSettings, RoundState } from '../types/game';
+import type { AnswerRecord, DailyRecord, EndlessRun, PlayerProgress, PlayerSettings, RoundState } from '../types/game';
 import type { RarityTierId } from '../types/mtg';
-import { addDays, daysBetween, puzzleNumber, testDayOffset } from '../lib/dates';
+import { livesLeft } from '../data/gameRules';
+import { addDays, daysBetween, puzzleNumber, testDayOffset, utcDateKey } from '../lib/dates';
 
 /**
  * Player progress persistence.
@@ -15,7 +16,8 @@ import { addDays, daysBetween, puzzleNumber, testDayOffset } from '../lib/dates'
 export const STORAGE_KEY = 'magillion.progress.v1';
 /** Where progress goes while the test day offset is on, so real results stay clean. */
 export const TEST_STORAGE_KEY = 'magillion.progress.test.v1';
-const DAILY_HISTORY_DAYS = 120;
+// shortcut: results older than a year are dropped, raise it (or move off localStorage) once the archive is longer than that.
+const DAILY_HISTORY_DAYS = 366;
 
 const EMPTY_TIER_COUNTS: Record<RarityTierId, number> = {
   common: 0,
@@ -30,6 +32,7 @@ export function createEmptyProgress(): PlayerProgress {
   return {
     version: 1,
     daily: {},
+    endless: { run: null, bestScore: 0, bestPacks: 0 },
     stats: {
       currentStreak: 0,
       maxStreak: 0,
@@ -51,6 +54,7 @@ export function migrateProgress(raw: unknown): PlayerProgress {
   return {
     version: 1,
     daily: stored.daily && typeof stored.daily === 'object' ? stored.daily : {},
+    endless: { ...empty.endless, ...stored.endless },
     stats: {
       ...empty.stats,
       ...stored.stats,
@@ -120,8 +124,10 @@ function completeDaily(progress: PlayerProgress, dateKey: string, completedAt: s
 
   const { stats } = progress;
   const last = stats.lastCompletedDate;
+  // Catching up on an old day neither builds a streak nor breaks one.
+  const catchUp = Boolean(record.late || (last && last > dateKey));
   const currentStreak =
-    last === dateKey ? stats.currentStreak : last === addDays(dateKey, -1) ? stats.currentStreak + 1 : 1;
+    catchUp || last === dateKey ? stats.currentStreak : last === addDays(dateKey, -1) ? stats.currentStreak + 1 : 1;
 
   const tierCounts = { ...stats.tierCounts };
   for (const answer of record.answers) if (answer.tierId) tierCounts[answer.tierId] += 1;
@@ -133,7 +139,7 @@ function completeDaily(progress: PlayerProgress, dateKey: string, completedAt: s
       ...stats,
       currentStreak,
       maxStreak: Math.max(stats.maxStreak, currentStreak),
-      lastCompletedDate: last && last > dateKey ? last : dateKey,
+      lastCompletedDate: catchUp ? last : dateKey,
       dailiesCompleted: stats.dailiesCompleted + 1,
       bestDailyScore: Math.max(stats.bestDailyScore, record.totalScore),
       totalPoints: stats.totalPoints + record.totalScore,
@@ -151,6 +157,7 @@ function emptyDailyRecord(dateKey: string, questionIds: string[]): DailyRecord {
     completedAt: null,
     totalScore: 0,
     roundState: null,
+    late: dateKey < utcDateKey(),
   };
 }
 
@@ -188,6 +195,37 @@ export function recordDailyAnswer(
   };
   const next: PlayerProgress = { ...progress, daily: pruneDaily({ ...progress.daily, [dateKey]: record }, dateKey) };
   return answers.length >= existing.questionIds.length ? completeDaily(next, dateKey, answer.answeredAt) : next;
+}
+
+export function endlessOver(run: EndlessRun): boolean {
+  return livesLeft(run.answers) <= 0 || run.answers.length >= run.questionIds.length;
+}
+
+/** Throws away the finished run and deals a new one. */
+export function startEndlessRun(progress: PlayerProgress, questionIds: string[]): PlayerProgress {
+  return { ...progress, endless: { ...progress.endless, run: { questionIds, answers: [], roundState: null } } };
+}
+
+export function setEndlessRoundState(progress: PlayerProgress, questionIds: string[], roundState: RoundState | null): PlayerProgress {
+  const run = progress.endless.run ?? { questionIds, answers: [], roundState: null };
+  if (endlessOver(run)) return progress;
+  return { ...progress, endless: { ...progress.endless, run: { ...run, roundState } } };
+}
+
+/** Appends one pack's answer to the run and keeps the best scores current. */
+export function recordEndlessAnswer(progress: PlayerProgress, questionIds: string[], answer: AnswerRecord): PlayerProgress {
+  const { endless } = progress;
+  const run = endless.run ?? { questionIds, answers: [], roundState: null };
+  if (endlessOver(run) || run.answers.some((a) => a.round === answer.round)) return progress;
+  const answers = [...run.answers, answer];
+  return {
+    ...progress,
+    endless: {
+      run: { ...run, answers, roundState: null },
+      bestScore: Math.max(endless.bestScore, answers.reduce((sum, a) => sum + a.points, 0)),
+      bestPacks: Math.max(endless.bestPacks, answers.filter((a) => a.status === 'answered').length),
+    },
+  };
 }
 
 /** The streak as it stands today: broken if yesterday's gauntlet was missed. */
